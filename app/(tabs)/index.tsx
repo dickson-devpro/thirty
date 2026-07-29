@@ -1,98 +1,66 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+/**
+ * TEMPORARY SCREEN — this gets replaced in Step 3.
+ *
+ * Its only job is to prove the content file loads and the helpers work.
+ * Deliberately unstyled. Change the number below to check any day.
+ */
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { getBlockForDay, getDay, TOTAL_DAYS } from "../content";
 
-export default function HomeScreen() {
+const DAY_TO_CHECK = 1; // ← change this to 14, 27, 30… and watch it update
+
+export default function DebugScreen() {
+  const day = getDay(DAY_TO_CHECK);
+  const block = getBlockForDay(DAY_TO_CHECK);
+
+  if (!day) {
+    return (
+      <SafeAreaView>
+        <Text>No day {DAY_TO_CHECK}. There are {TOTAL_DAYS} days.</Text>
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <SafeAreaView style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }}>
+        <Text>
+          Day {day.day} of {TOTAL_DAYS} · {block?.title} · Level {day.level}
+        </Text>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+        <Text style={{ fontSize: 26, fontWeight: "600" }}>{day.title}</Text>
+
+        <Text>{day.idea}</Text>
+        <Text>{day.scriptureRef}</Text>
+
+        <View style={{ gap: 4 }}>
+          <Text style={{ fontWeight: "600" }}>MORNING</Text>
+          <Text>{day.morning.question}</Text>
+          {day.morning.helper ? <Text>{day.morning.helper}</Text> : null}
+          {day.morning.silenceSeconds ? (
+            <Text>Silence: {day.morning.silenceSeconds / 60} min</Text>
+          ) : null}
+          {day.morning.durationSeconds ? (
+            <Text>Timer: {day.morning.durationSeconds / 60} min</Text>
+          ) : null}
+        </View>
+
+        <View style={{ gap: 4 }}>
+          <Text style={{ fontWeight: "600" }}>EVENING</Text>
+          <Text>{day.evening.question}</Text>
+          {day.evening.helper ? <Text>{day.evening.helper}</Text> : null}
+        </View>
+
+        {day.carry ? <Text>Carry: {day.carry}</Text> : null}
+
+        {day.exampleAnswer ? (
+          <Text>Example available (days 1-8 only): {day.exampleAnswer}</Text>
+        ) : (
+          <Text>No example on this day — correct for day {day.day}.</Text>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
