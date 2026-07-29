@@ -16,7 +16,7 @@ import { ThemedView } from "@/components/themed-view";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { getBlockForDay, getDay, SessionSlot, TOTAL_DAYS } from "@/content";
-import { getAnswer, getCurrentDay, saveAnswer } from "@/lib/progress";
+import { daysSinceLastActive, getAnswer, recalculateStreak, saveAnswer } from "@/lib/progress";
 
 export default function TodayScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -28,19 +28,24 @@ export default function TodayScreen() {
   const [answerText, setAnswerText] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [streakDays, setStreakDays] = useState(0);
+  const [showGapMessage, setShowGapMessage] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const day = await getCurrentDay();
+    const progress = await recalculateStreak();
 
-    const morningAnswer = await getAnswer(day, "morning");
+    const morningAnswer = await getAnswer(progress.currentDay, "morning");
     const nextSlot: SessionSlot = morningAnswer ? "evening" : "morning";
-    const existing = await getAnswer(day, nextSlot);
+    const existing = await getAnswer(progress.currentDay, nextSlot);
+    const gap = daysSinceLastActive(progress);
 
-    setCurrentDay(day);
+    setCurrentDay(progress.currentDay);
     setSlot(nextSlot);
     setAnswerText(existing?.text ?? "");
     setSaved(Boolean(existing));
+    setStreakDays(progress.streakDays);
+    setShowGapMessage(gap !== null && gap >= 2);
     setLoading(false);
   }, []);
 
@@ -106,6 +111,16 @@ export default function TodayScreen() {
             <ThemedText style={[styles.meta, { color: palette.icon }]}>
               Day {day.day} of {TOTAL_DAYS} · {block?.title}
             </ThemedText>
+
+            <ThemedText style={[styles.streak, { color: palette.icon }]}>
+              {streakDays === 1 ? "1 day streak" : `${streakDays} day streak`}
+            </ThemedText>
+
+            {showGapMessage ? (
+              <ThemedText style={styles.gapMessage}>
+                You&rsquo;re not behind. Day {day.day} is waiting.
+              </ThemedText>
+            ) : null}
 
             <ThemedText type="title" style={styles.title}>
               {day.title}
@@ -178,6 +193,13 @@ const styles = StyleSheet.create({
   },
   meta: {
     fontSize: 13,
+  },
+  streak: {
+    fontSize: 13,
+  },
+  gapMessage: {
+    fontSize: 15,
+    fontWeight: "600",
   },
   title: {
     fontSize: 28,

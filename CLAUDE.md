@@ -99,8 +99,8 @@ Import paths from `app/(tabs)/` reach content via `../../content`.
 2. ✅ Content — 30 days as typed data
 3. ✅ Today screen — which day, which session, render it
 4. ✅ Session flow — question → answer → saved locally
-5. ⬜ **Progress & streak** — grace days, roadmap view ← current (day advance is done)
-6. ⬜ Notifications — two daily reminders
+5. ✅ Progress & streak — grace days, roadmap view
+6. ⬜ **Notifications** — two daily reminders ← current
 7. ⬜ Voice mode — record, play back, on-device
 8. ⬜ Prayer list — requests, answered log, resurfacing
 9. ⬜ Day 30 handover + evergreen mode
