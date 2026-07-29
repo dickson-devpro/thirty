@@ -97,9 +97,9 @@ Import paths from `app/(tabs)/` reach content via `../../content`.
 
 1. ✅ Skeleton — Expo app running on device
 2. ✅ Content — 30 days as typed data
-3. ⬜ **Today screen** — which day, which session, render it ← current
-4. ⬜ Session flow — question → answer → saved locally
-5. ⬜ Progress & streak — day advance, grace days, roadmap view
+3. ✅ Today screen — which day, which session, render it
+4. ✅ Session flow — question → answer → saved locally
+5. ⬜ **Progress & streak** — grace days, roadmap view ← current (day advance is done)
 6. ⬜ Notifications — two daily reminders
 7. ⬜ Voice mode — record, play back, on-device
 8. ⬜ Prayer list — requests, answered log, resurfacing
