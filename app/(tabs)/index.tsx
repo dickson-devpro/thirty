@@ -11,12 +11,23 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AudioPlayer } from "@/components/audio-player";
+import { AudioRecorder } from "@/components/audio-recorder";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { getBlockForDay, getDay, SessionSlot, TOTAL_DAYS } from "@/content";
-import { daysSinceLastActive, getAnswer, recalculateStreak, saveAnswer } from "@/lib/progress";
+import {
+  clearAudioAnswer,
+  daysSinceLastActive,
+  getAnswer,
+  recalculateStreak,
+  saveTextAnswer,
+  saveVoiceAnswer,
+} from "@/lib/progress";
+import { isRecordingProtected } from "@/lib/recordings";
+import { getSettings, InputMode, saveSettings } from "@/lib/settings";
 
 export default function TodayScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -25,7 +36,9 @@ export default function TodayScreen() {
   const [loading, setLoading] = useState(true);
   const [currentDay, setCurrentDay] = useState<number | null>(null);
   const [slot, setSlot] = useState<SessionSlot>("morning");
+  const [inputMode, setInputMode] = useState<InputMode>("text");
   const [answerText, setAnswerText] = useState("");
+  const [audioUri, setAudioUri] = useState<string | undefined>();
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [streakDays, setStreakDays] = useState(0);
@@ -34,6 +47,7 @@ export default function TodayScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     const progress = await recalculateStreak();
+    const settings = await getSettings();
 
     const morningAnswer = await getAnswer(progress.currentDay, "morning");
     const nextSlot: SessionSlot = morningAnswer ? "evening" : "morning";
@@ -42,8 +56,10 @@ export default function TodayScreen() {
 
     setCurrentDay(progress.currentDay);
     setSlot(nextSlot);
+    setInputMode(settings.inputMode);
     setAnswerText(existing?.text ?? "");
-    setSaved(Boolean(existing));
+    setAudioUri(existing?.audioUri);
+    setSaved(Boolean(existing?.text));
     setStreakDays(progress.streakDays);
     setShowGapMessage(gap !== null && gap >= 2);
     setLoading(false);
@@ -53,11 +69,29 @@ export default function TodayScreen() {
     load();
   }, [load]);
 
-  const handleSave = async () => {
+  const handleModeChange = async (mode: InputMode) => {
+    setInputMode(mode);
+    const settings = await getSettings();
+    await saveSettings({ ...settings, inputMode: mode });
+  };
+
+  const handleSaveText = async () => {
     if (!currentDay || !answerText.trim()) return;
     setSaving(true);
-    await saveAnswer(currentDay, slot, answerText.trim());
+    await saveTextAnswer(currentDay, slot, answerText.trim());
     setSaving(false);
+    await load();
+  };
+
+  const handleVoiceSaved = async (uri: string) => {
+    if (!currentDay) return;
+    await saveVoiceAnswer(currentDay, slot, uri);
+    await load();
+  };
+
+  const handleDeleteAudio = async () => {
+    if (!currentDay) return;
+    await clearAudioAnswer(currentDay, slot);
     await load();
   };
 
@@ -142,34 +176,81 @@ export default function TodayScreen() {
               ) : null}
             </View>
 
-            <TextInput
-              style={[
-                styles.input,
-                { borderColor: palette.icon, color: palette.text },
-              ]}
-              multiline
-              placeholder="Write it here."
-              placeholderTextColor={palette.icon}
-              value={answerText}
-              onChangeText={(text) => {
-                setAnswerText(text);
-                setSaved(false);
-              }}
-            />
+            <View style={[styles.modeToggle, { borderColor: palette.icon }]}>
+              <Pressable
+                style={[
+                  styles.modeButton,
+                  inputMode === "text" ? { backgroundColor: palette.tint } : null,
+                ]}
+                onPress={() => handleModeChange("text")}
+              >
+                <ThemedText
+                  style={inputMode === "text" ? styles.modeTextActive : styles.modeText}
+                >
+                  Text
+                </ThemedText>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.modeButton,
+                  inputMode === "voice" ? { backgroundColor: palette.tint } : null,
+                ]}
+                onPress={() => handleModeChange("voice")}
+              >
+                <ThemedText
+                  style={inputMode === "voice" ? styles.modeTextActive : styles.modeText}
+                >
+                  Voice
+                </ThemedText>
+              </Pressable>
+            </View>
 
-            <Pressable
-              style={[
-                styles.button,
-                { backgroundColor: palette.tint },
-                !answerText.trim() && styles.buttonDisabled,
-              ]}
-              onPress={handleSave}
-              disabled={!answerText.trim() || saving}
-            >
-              <ThemedText style={styles.buttonText}>
-                {saving ? "Saving…" : saved ? "Saved" : "Save"}
-              </ThemedText>
-            </Pressable>
+            {inputMode === "text" ? (
+              <>
+                <TextInput
+                  style={[
+                    styles.input,
+                    { borderColor: palette.icon, color: palette.text },
+                  ]}
+                  multiline
+                  placeholder="Write it here."
+                  placeholderTextColor={palette.icon}
+                  value={answerText}
+                  onChangeText={(text) => {
+                    setAnswerText(text);
+                    setSaved(false);
+                  }}
+                />
+
+                <Pressable
+                  style={[
+                    styles.button,
+                    { backgroundColor: palette.tint },
+                    !answerText.trim() && styles.buttonDisabled,
+                  ]}
+                  onPress={handleSaveText}
+                  disabled={!answerText.trim() || saving}
+                >
+                  <ThemedText style={styles.buttonText}>
+                    {saving ? "Saving…" : saved ? "Saved" : "Save"}
+                  </ThemedText>
+                </Pressable>
+              </>
+            ) : audioUri ? (
+              <AudioPlayer
+                uri={audioUri}
+                isProtected={isRecordingProtected(currentDay)}
+                onDelete={handleDeleteAudio}
+              />
+            ) : (
+              <AudioRecorder
+                day={currentDay}
+                slot={slot}
+                silenceSeconds={prompt.silenceSeconds}
+                durationSeconds={prompt.durationSeconds}
+                onSaved={handleVoiceSaved}
+              />
+            )}
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -220,6 +301,26 @@ const styles = StyleSheet.create({
   },
   helper: {
     fontSize: 14,
+  },
+  modeToggle: {
+    flexDirection: "row",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  modeButton: {
+    flex: 1,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  modeText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  modeTextActive: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#fff",
   },
   input: {
     minHeight: 140,

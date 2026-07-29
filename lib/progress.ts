@@ -19,8 +19,10 @@ const PROGRESS_KEY = "thirty:progress";
 
 const GRACE_DAYS_PER_MONTH = 2;
 
+/** A session can have text, voice, or both — but at least one, once saved. */
 export interface Answer {
-  text: string;
+  text?: string;
+  audioUri?: string;
   savedAt: string;
 }
 
@@ -196,18 +198,20 @@ export async function recalculateStreak(): Promise<Progress> {
 }
 
 /**
- * Save an answer for a day/slot. This marks that session complete —
- * there is no separate "complete" step. If this was the last of the
- * two sessions for the current day, currentDay advances. Returns the
- * freshly recalculated progress so callers don't need a second read.
+ * Save part of an answer for a day/slot (text and/or audio) and mark
+ * that session complete — there is no separate "complete" step. If this
+ * was the last of the two sessions for the current day, currentDay
+ * advances. Returns the freshly recalculated progress so callers don't
+ * need a second read.
  */
-export async function saveAnswer(
+async function saveSessionAnswer(
   day: number,
   slot: SessionSlot,
-  text: string
+  patch: Partial<Pick<Answer, "text" | "audioUri">>
 ): Promise<Progress> {
   const answers = await readAnswers();
-  answers[answerKey(day, slot)] = { text, savedAt: new Date().toISOString() };
+  const key = answerKey(day, slot);
+  answers[key] = { ...answers[key], ...patch, savedAt: new Date().toISOString() };
   await writeAnswers(answers);
 
   const otherSlot: SessionSlot = slot === "morning" ? "evening" : "morning";
@@ -219,4 +223,38 @@ export async function saveAnswer(
   }
 
   return recalculateStreak();
+}
+
+export async function saveTextAnswer(
+  day: number,
+  slot: SessionSlot,
+  text: string
+): Promise<Progress> {
+  return saveSessionAnswer(day, slot, { text });
+}
+
+export async function saveVoiceAnswer(
+  day: number,
+  slot: SessionSlot,
+  audioUri: string
+): Promise<Progress> {
+  return saveSessionAnswer(day, slot, { audioUri });
+}
+
+/**
+ * Remove the recording from a saved answer (the file itself is deleted
+ * separately, by the caller, via lib/recordings.ts). The record itself
+ * is kept — even if that leaves it with neither text nor audio — so a
+ * completed session stays completed; deleting old audio should never
+ * un-advance currentDay or shrink a past streak.
+ */
+export async function clearAudioAnswer(day: number, slot: SessionSlot): Promise<void> {
+  const answers = await readAnswers();
+  const key = answerKey(day, slot);
+  const existing = answers[key];
+  if (!existing?.audioUri) return;
+
+  const { audioUri: _audioUri, ...rest } = existing;
+  answers[key] = rest;
+  await writeAnswers(answers);
 }

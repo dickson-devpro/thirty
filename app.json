@@ -40,7 +40,14 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-file-system",
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Thirty uses your microphone to record your prayers. Recordings stay on this device."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -101,8 +101,8 @@ Import paths from `app/(tabs)/` reach content via `../../content`.
 4. ✅ Session flow — question → answer → saved locally
 5. ✅ Progress & streak — grace days, roadmap view
 6. ✅ Notifications — two daily reminders
-7. ⬜ **Voice mode** — record, play back, on-device ← current
-8. ⬜ Prayer list — requests, answered log, resurfacing
+7. ✅ Voice mode — record, play back, on-device
+8. ⬜ **Prayer list** — requests, answered log, resurfacing ← current
 9. ⬜ Day 30 handover + evergreen mode
 10. ⬜ Paths, paywall, TestFlight, App Store
 

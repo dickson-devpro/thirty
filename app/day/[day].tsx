@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AudioPlayer } from "@/components/audio-player";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { getBlockForDay, getDay } from "@/content";
-import { Answer, getDayAnswers } from "@/lib/progress";
+import { Answer, clearAudioAnswer, getDayAnswers } from "@/lib/progress";
+import { isRecordingProtected } from "@/lib/recordings";
 
 export default function DayDetailScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -18,9 +20,13 @@ export default function DayDetailScreen() {
 
   const [answers, setAnswers] = useState<Record<"morning" | "evening", Answer | undefined>>();
 
-  useEffect(() => {
+  const load = useCallback(() => {
     getDayAnswers(dayNumber).then(setAnswers);
   }, [dayNumber]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const day = getDay(dayNumber);
   const block = getBlockForDay(dayNumber);
@@ -34,6 +40,8 @@ export default function DayDetailScreen() {
       </ThemedView>
     );
   }
+
+  const protectedRecording = isRecordingProtected(dayNumber);
 
   return (
     <ThemedView style={styles.flex}>
@@ -55,9 +63,22 @@ export default function DayDetailScreen() {
             <ThemedText type="subtitle" style={styles.question}>
               {day.morning.question}
             </ThemedText>
-            <ThemedText style={styles.answer}>
-              {answers?.morning?.text ?? "Not answered."}
-            </ThemedText>
+            {answers?.morning?.text ? (
+              <ThemedText style={styles.answer}>{answers.morning.text}</ThemedText>
+            ) : null}
+            {answers?.morning?.audioUri ? (
+              <AudioPlayer
+                uri={answers.morning.audioUri}
+                isProtected={protectedRecording}
+                onDelete={async () => {
+                  await clearAudioAnswer(dayNumber, "morning");
+                  load();
+                }}
+              />
+            ) : null}
+            {!answers?.morning?.text && !answers?.morning?.audioUri ? (
+              <ThemedText style={styles.answer}>Not answered.</ThemedText>
+            ) : null}
           </View>
 
           <View style={styles.session}>
@@ -67,9 +88,22 @@ export default function DayDetailScreen() {
             <ThemedText type="subtitle" style={styles.question}>
               {day.evening.question}
             </ThemedText>
-            <ThemedText style={styles.answer}>
-              {answers?.evening?.text ?? "Not answered."}
-            </ThemedText>
+            {answers?.evening?.text ? (
+              <ThemedText style={styles.answer}>{answers.evening.text}</ThemedText>
+            ) : null}
+            {answers?.evening?.audioUri ? (
+              <AudioPlayer
+                uri={answers.evening.audioUri}
+                isProtected={protectedRecording}
+                onDelete={async () => {
+                  await clearAudioAnswer(dayNumber, "evening");
+                  load();
+                }}
+              />
+            ) : null}
+            {!answers?.evening?.text && !answers?.evening?.audioUri ? (
+              <ThemedText style={styles.answer}>Not answered.</ThemedText>
+            ) : null}
           </View>
         </ScrollView>
       </SafeAreaView>
