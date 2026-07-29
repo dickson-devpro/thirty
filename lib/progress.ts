@@ -73,7 +73,7 @@ function toDateStr(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function todayDateStr(): string {
+export function todayDateStr(): string {
   return toDateStr(new Date());
 }
 
@@ -90,7 +90,7 @@ function daysBetween(a: string, b: string): number {
   );
 }
 
-function addDays(dateStr: string, n: number): string {
+export function addDays(dateStr: string, n: number): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + n));
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(
@@ -120,6 +120,14 @@ export async function getProgress(): Promise<Progress> {
   return readProgress();
 }
 
+/** Sorted, deduped YYYY-MM-DD dates on which any session was completed. */
+export async function getActiveDates(): Promise<string[]> {
+  const answers = await readAnswers();
+  return Array.from(
+    new Set(Object.values(answers).map((a) => toDateStr(new Date(a.savedAt))))
+  ).sort();
+}
+
 export function getDayStatus(day: number, progress: Progress): DayStatus {
   if (day < progress.currentDay) return "done";
   if (day === progress.currentDay) return "current";
@@ -141,12 +149,8 @@ export function daysSinceLastActive(progress: Progress): number | null {
  * silent recalculation — it never surfaces as an alert.
  */
 export async function recalculateStreak(): Promise<Progress> {
-  const answers = await readAnswers();
   const progress = await readProgress();
-
-  const activeDates = Array.from(
-    new Set(Object.values(answers).map((a) => toDateStr(new Date(a.savedAt))))
-  ).sort();
+  const activeDates = await getActiveDates();
 
   if (activeDates.length === 0) {
     const next: Progress = { ...progress, streakDays: 0, lastActiveDate: "", graceUsed: {} };
