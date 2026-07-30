@@ -7,7 +7,7 @@
 import { Audio } from "expo-av";
 import { Directory, File, Paths } from "expo-file-system";
 
-import { SessionSlot } from "../content";
+import { DEFAULT_RUN_ID } from "./runs";
 
 const recordingsDir = new Directory(Paths.document, "recordings");
 
@@ -22,8 +22,18 @@ function ensureDir(): void {
   }
 }
 
-function fileFor(day: number, slot: SessionSlot): File {
-  return new File(recordingsDir, `${day}-${slot}.m4a`);
+/** run-1 keeps the original filename shape so existing recordings need no migration. */
+function fileFor(runId: string, unit: number | string, slot: string): File {
+  const name = runId === DEFAULT_RUN_ID ? `${unit}-${slot}.m4a` : `${runId}-${unit}-${slot}.m4a`;
+  return new File(recordingsDir, name);
+}
+
+/** Loads a recording briefly just to read its length, then unloads. Used only for one-time stats. */
+export async function getRecordingDurationSeconds(uri: string): Promise<number> {
+  const { sound, status } = await Audio.Sound.createAsync({ uri }, { shouldPlay: false });
+  const durationMillis = status.isLoaded ? status.durationMillis ?? 0 : 0;
+  await sound.unloadAsync();
+  return Math.round(durationMillis / 1000);
 }
 
 export async function requestMicPermission(): Promise<boolean> {
@@ -47,11 +57,12 @@ export async function startRecording(): Promise<Audio.Recording> {
   return recording;
 }
 
-/** Stops the recording and copies it into permanent storage, keyed by day/slot. */
+/** Stops the recording and copies it into permanent storage, keyed by run/day/slot. */
 export async function stopRecording(
   recording: Audio.Recording,
-  day: number,
-  slot: SessionSlot
+  runId: string,
+  unit: number | string,
+  slot: string
 ): Promise<string> {
   await recording.stopAndUnloadAsync();
   await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
@@ -61,7 +72,7 @@ export async function stopRecording(
 
   ensureDir();
   const source = new File(uri);
-  const dest = fileFor(day, slot);
+  const dest = fileFor(runId, unit, slot);
   if (dest.exists) dest.delete();
   source.copy(dest);
   return dest.uri;

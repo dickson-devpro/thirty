@@ -3,39 +3,36 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { blocks } from "@/content";
-import { DayStatus, getDayStatus, getProgress, Progress } from "@/lib/progress";
+import { DayStatus, getDayStatus } from "@/lib/progress";
+import { getActiveRun } from "@/lib/runs";
+import { HIT_SLOP, MIN_TAP, radius, space, useTheme } from "@/theme/tokens";
 
 export default function RoadmapScreen() {
-  const colorScheme = useColorScheme() ?? "light";
-  const palette = Colors[colorScheme];
+  const theme = useTheme();
   const router = useRouter();
 
-  const [progress, setProgress] = useState<Progress | null>(null);
+  const [currentDay, setCurrentDay] = useState<number | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      getProgress().then(setProgress);
+      getActiveRun().then((run) => setCurrentDay(run.currentDay));
     }, [])
   );
 
   return (
-    <ThemedView style={styles.flex}>
+    <ThemedScreen>
       <SafeAreaView style={styles.flex} edges={["top"]}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="title" style={styles.title}>
-            Roadmap
-          </ThemedText>
+          <ThemedText variant="title">Roadmap</ThemedText>
 
-          {progress
+          {currentDay !== null
             ? blocks.map((block) => (
                 <View key={block.id} style={styles.block}>
-                  <ThemedText type="subtitle">{block.title}</ThemedText>
-                  <ThemedText style={[styles.subtitle, { color: palette.icon }]}>
+                  <ThemedText variant="title">{block.title}</ThemedText>
+                  <ThemedText variant="bodySmall" color={theme.muted}>
                     {block.subtitle}
                   </ThemedText>
 
@@ -44,7 +41,7 @@ export default function RoadmapScreen() {
                       { length: block.lastDay - block.firstDay + 1 },
                       (_, i) => block.firstDay + i
                     ).map((day) => {
-                      const status = getDayStatus(day, progress);
+                      const status = getDayStatus(day, currentDay);
                       return (
                         <DayMarker
                           key={day}
@@ -68,7 +65,7 @@ export default function RoadmapScreen() {
             : null}
         </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </ThemedScreen>
   );
 }
 
@@ -81,23 +78,22 @@ function DayMarker({
   status: DayStatus;
   onPress?: () => void;
 }) {
-  const colorScheme = useColorScheme() ?? "light";
-  const palette = Colors[colorScheme];
+  const theme = useTheme();
 
   const markerStyle = [
     styles.marker,
-    status === "done" ? { backgroundColor: palette.tint } : null,
-    status === "current" ? { borderColor: palette.tint, borderWidth: 2 } : null,
-    status === "upcoming"
-      ? { borderColor: palette.icon, borderWidth: StyleSheet.hairlineWidth }
-      : null,
+    status === "done" ? { backgroundColor: theme.accent } : null,
+    status === "current" ? { borderColor: theme.accent, borderWidth: 2 } : null,
+    status === "upcoming" ? { borderColor: theme.line, borderWidth: StyleSheet.hairlineWidth } : null,
   ];
 
-  const textColor = status === "done" ? "#fff" : palette.text;
+  const textColor = status === "done" ? theme.accentInk : theme.ink;
 
   return (
-    <Pressable style={markerStyle} onPress={onPress} disabled={!onPress}>
-      <ThemedText style={[styles.markerText, { color: textColor }]}>{day}</ThemedText>
+    <Pressable style={markerStyle} onPress={onPress} disabled={!onPress} hitSlop={HIT_SLOP}>
+      <ThemedText variant="bodySmall" color={textColor} style={styles.markerText}>
+        {day}
+      </ThemedText>
     </Pressable>
   );
 }
@@ -107,33 +103,27 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: 20,
-    gap: 24,
-  },
-  title: {
-    fontSize: 28,
+    padding: space.xl,
+    gap: space.xxl,
+    paddingBottom: space.xxxl,
   },
   block: {
-    gap: 8,
-  },
-  subtitle: {
-    fontSize: 14,
+    gap: space.sm,
   },
   row: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
-    marginTop: 4,
+    gap: space.sm,
+    marginTop: space.xs,
   },
   marker: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: MIN_TAP,
+    height: MIN_TAP,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
   markerText: {
-    fontSize: 13,
     fontWeight: "600",
   },
 });

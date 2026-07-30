@@ -18,6 +18,7 @@ const MAPPING = {
   'paperplane.fill': 'send',
   'list.bullet': 'format-list-bulleted',
   'gearshape.fill': 'settings',
+  'hands.sparkles.fill': 'front-hand',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',
 } as IconMapping;

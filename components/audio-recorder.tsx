@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Audio } from "expo-av";
+import * as Haptics from "expo-haptics";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { SessionSlot } from "@/content";
 import { requestMicPermission, startRecording, stopRecording } from "@/lib/recordings";
+import { control, radius, space, useTheme } from "@/theme/tokens";
 
 type Status = "idle" | "requesting" | "counting-down" | "recording" | "saving";
 
@@ -17,20 +16,21 @@ function formatElapsed(totalSeconds: number): string {
 }
 
 export function AudioRecorder({
-  day,
+  runId,
+  unit,
   slot,
   silenceSeconds,
   durationSeconds,
   onSaved,
 }: {
-  day: number;
-  slot: SessionSlot;
+  runId: string;
+  unit: number | string;
+  slot: string;
   silenceSeconds?: number;
   durationSeconds?: number;
   onSaved: (uri: string) => void;
 }) {
-  const colorScheme = useColorScheme() ?? "light";
-  const palette = Colors[colorScheme];
+  const theme = useTheme();
 
   const [status, setStatus] = useState<Status>("idle");
   const [countdown, setCountdown] = useState(silenceSeconds ?? 0);
@@ -63,6 +63,7 @@ export function AudioRecorder({
   const beginRecording = async () => {
     setStatus("recording");
     setElapsed(0);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     recordingRef.current = await startRecording();
   };
 
@@ -88,7 +89,8 @@ export function AudioRecorder({
     const recording = recordingRef.current;
     if (!recording) return;
     setStatus("saving");
-    const uri = await stopRecording(recording, day, slot);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const uri = await stopRecording(recording, runId, unit, slot);
     recordingRef.current = null;
     setElapsed(0);
     setStatus("idle");
@@ -98,8 +100,10 @@ export function AudioRecorder({
   if (status === "counting-down") {
     return (
       <View style={styles.center}>
-        <ThemedText style={styles.countdown}>{countdown}</ThemedText>
-        <ThemedText style={[styles.helper, { color: palette.icon }]}>
+        <ThemedText variant="body" style={styles.countdown}>
+          {countdown}
+        </ThemedText>
+        <ThemedText variant="bodySmall" color={theme.muted} style={styles.helperText}>
           Quiet, before you speak.
         </ThemedText>
       </View>
@@ -109,12 +113,14 @@ export function AudioRecorder({
   if (status === "recording") {
     return (
       <View style={styles.center}>
-        <ThemedText style={styles.timer}>
+        <ThemedText variant="body" style={styles.timer}>
           {formatElapsed(elapsed)}
           {durationSeconds ? ` / ${formatElapsed(durationSeconds)}` : ""}
         </ThemedText>
-        <Pressable style={[styles.stopButton, { backgroundColor: "#c0392b" }]} onPress={handleStop}>
-          <ThemedText style={styles.buttonText}>Stop</ThemedText>
+        <Pressable style={[styles.stopButton, { backgroundColor: theme.danger }]} onPress={handleStop}>
+          <ThemedText variant="button" color={theme.accentInk}>
+            Stop
+          </ThemedText>
         </Pressable>
       </View>
     );
@@ -123,15 +129,15 @@ export function AudioRecorder({
   return (
     <View style={styles.center}>
       <Pressable
-        style={[styles.recordButton, { backgroundColor: palette.tint }]}
+        style={[styles.recordButton, { backgroundColor: theme.accent }]}
         onPress={handleStart}
         disabled={status === "requesting" || status === "saving"}
       >
-        <ThemedText style={styles.buttonText}>
+        <ThemedText variant="button" color={theme.accentInk}>
           {status === "saving" ? "Saving…" : "Record"}
         </ThemedText>
       </Pressable>
-      <ThemedText style={[styles.helper, { color: palette.icon }]}>
+      <ThemedText variant="bodySmall" color={theme.muted} style={styles.helperText}>
         {permissionDenied
           ? "Thirty needs microphone access. Enable it in your phone's settings."
           : "We'll ask to use your mic. Recordings stay on this device."}
@@ -143,25 +149,22 @@ export function AudioRecorder({
 const styles = StyleSheet.create({
   center: {
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
+    gap: space.sm,
+    paddingVertical: space.md,
   },
   recordButton: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
+    width: control.recordButton,
+    height: control.recordButton,
+    borderRadius: control.recordButton / 2,
     alignItems: "center",
     justifyContent: "center",
   },
   stopButton: {
-    paddingHorizontal: 28,
-    paddingVertical: 12,
-    borderRadius: 8,
-  },
-  buttonText: {
-    color: "#fff",
-    fontWeight: "600",
-    fontSize: 16,
+    paddingHorizontal: space.xxl,
+    paddingVertical: space.md,
+    borderRadius: radius.md,
+    minHeight: 44,
+    justifyContent: "center",
   },
   countdown: {
     fontSize: 48,
@@ -171,9 +174,8 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: "600",
   },
-  helper: {
-    fontSize: 13,
+  helperText: {
     textAlign: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: space.xl,
   },
 });

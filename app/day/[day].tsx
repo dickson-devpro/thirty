@@ -4,24 +4,36 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AudioPlayer } from "@/components/audio-player";
+import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { getBlockForDay, getDay } from "@/content";
+import { getBlockForDay, getDay, TOTAL_DAYS } from "@/content";
 import { Answer, clearAudioAnswer, getDayAnswers } from "@/lib/progress";
 import { isRecordingProtected } from "@/lib/recordings";
+import { getActiveRun, getRuns, Run } from "@/lib/runs";
+import { space, useTheme } from "@/theme/tokens";
+
+type DayAnswers = Record<"morning" | "evening", Answer | undefined>;
 
 export default function DayDetailScreen() {
-  const colorScheme = useColorScheme() ?? "light";
-  const palette = Colors[colorScheme];
   const { day: dayParam } = useLocalSearchParams<{ day: string }>();
   const dayNumber = Number(dayParam);
 
-  const [answers, setAnswers] = useState<Record<"morning" | "evening", Answer | undefined>>();
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [activeRun, setActiveRun] = useState<Run | null>(null);
+  const [answersByRun, setAnswersByRun] = useState<Record<string, DayAnswers>>({});
 
-  const load = useCallback(() => {
-    getDayAnswers(dayNumber).then(setAnswers);
+  const load = useCallback(async () => {
+    const [allRuns, active] = await Promise.all([getRuns(), getActiveRun()]);
+    setRuns(allRuns);
+    setActiveRun(active);
+
+    const revealAll = active.currentDay > TOTAL_DAYS;
+    const runsToShow = revealAll ? allRuns : [active];
+
+    const entries = await Promise.all(
+      runsToShow.map(async (run) => [run.id, await getDayAnswers(run.id, dayNumber)] as const)
+    );
+    setAnswersByRun(Object.fromEntries(entries));
   }, [dayNumber]);
 
   useEffect(() => {
@@ -33,81 +45,88 @@ export default function DayDetailScreen() {
 
   if (!day) {
     return (
-      <ThemedView style={styles.flex}>
-        <SafeAreaView style={styles.center}>
-          <ThemedText>No content for day {dayNumber}.</ThemedText>
+      <ThemedScreen style={styles.center}>
+        <SafeAreaView>
+          <ThemedText variant="body">No content for day {dayNumber}.</ThemedText>
         </SafeAreaView>
-      </ThemedView>
+      </ThemedScreen>
     );
   }
 
-  const protectedRecording = isRecordingProtected(dayNumber);
+  const revealAll = Boolean(activeRun && activeRun.currentDay > TOTAL_DAYS);
+  const runsToShow = revealAll ? runs : activeRun ? [activeRun] : [];
 
   return (
-    <ThemedView style={styles.flex}>
+    <ThemedScreen>
       <Stack.Screen options={{ title: `Day ${day.day}` }} />
       <SafeAreaView style={styles.flex} edges={["bottom"]}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText style={[styles.meta, { color: palette.icon }]}>
+          <ThemedText variant="meta">
             Day {day.day} · {block?.title}
           </ThemedText>
 
-          <ThemedText type="title" style={styles.title}>
-            {day.title}
-          </ThemedText>
+          <ThemedText variant="title">{day.title}</ThemedText>
 
-          <View style={styles.session}>
-            <ThemedText style={[styles.slotLabel, { color: palette.icon }]}>
-              MORNING
-            </ThemedText>
-            <ThemedText type="subtitle" style={styles.question}>
-              {day.morning.question}
-            </ThemedText>
-            {answers?.morning?.text ? (
-              <ThemedText style={styles.answer}>{answers.morning.text}</ThemedText>
-            ) : null}
-            {answers?.morning?.audioUri ? (
-              <AudioPlayer
-                uri={answers.morning.audioUri}
-                isProtected={protectedRecording}
-                onDelete={async () => {
-                  await clearAudioAnswer(dayNumber, "morning");
-                  load();
-                }}
-              />
-            ) : null}
-            {!answers?.morning?.text && !answers?.morning?.audioUri ? (
-              <ThemedText style={styles.answer}>Not answered.</ThemedText>
-            ) : null}
-          </View>
-
-          <View style={styles.session}>
-            <ThemedText style={[styles.slotLabel, { color: palette.icon }]}>
-              EVENING
-            </ThemedText>
-            <ThemedText type="subtitle" style={styles.question}>
-              {day.evening.question}
-            </ThemedText>
-            {answers?.evening?.text ? (
-              <ThemedText style={styles.answer}>{answers.evening.text}</ThemedText>
-            ) : null}
-            {answers?.evening?.audioUri ? (
-              <AudioPlayer
-                uri={answers.evening.audioUri}
-                isProtected={protectedRecording}
-                onDelete={async () => {
-                  await clearAudioAnswer(dayNumber, "evening");
-                  load();
-                }}
-              />
-            ) : null}
-            {!answers?.evening?.text && !answers?.evening?.audioUri ? (
-              <ThemedText style={styles.answer}>Not answered.</ThemedText>
-            ) : null}
-          </View>
+          {runsToShow.map((run, index) => (
+            <RunAnswers
+              key={run.id}
+              runId={run.id}
+              label={runsToShow.length > 1 ? `Run ${index + 1}` : undefined}
+              day={day.day}
+              answers={answersByRun[run.id]}
+              onChanged={load}
+            />
+          ))}
         </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </ThemedScreen>
+  );
+}
+
+function RunAnswers({
+  runId,
+  label,
+  day,
+  answers,
+  onChanged,
+}: {
+  runId: string;
+  label?: string;
+  day: number;
+  answers: DayAnswers | undefined;
+  onChanged: () => void;
+}) {
+  const theme = useTheme();
+  const protectedRecording = isRecordingProtected(day);
+  const dayContent = getDay(day)!;
+
+  return (
+    <View style={styles.runBlock}>
+      {label ? <ThemedText variant="meta">{label}</ThemedText> : null}
+
+      {(["morning", "evening"] as const).map((slot) => (
+        <View key={slot} style={styles.session}>
+          <ThemedText variant="meta">{slot.toUpperCase()}</ThemedText>
+          <ThemedText variant="questionSmall">{dayContent[slot].question}</ThemedText>
+          {answers?.[slot]?.text ? <ThemedText variant="body">{answers[slot]!.text}</ThemedText> : null}
+          {answers?.[slot]?.audioUri ? (
+            <AudioPlayer
+              uri={answers[slot]!.audioUri!}
+              isProtected={protectedRecording}
+              onDelete={async () => {
+                await clearAudioAnswer(runId, day, slot);
+                onChanged();
+              }}
+            />
+          ) : null}
+          {!answers?.[slot]?.text && !answers?.[slot]?.audioUri ? (
+            <ThemedText variant="body" color={theme.muted}>
+              Nothing recorded here.
+            </ThemedText>
+          ) : null}
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -116,32 +135,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   center: {
-    flex: 1,
     alignItems: "center",
     justifyContent: "center",
   },
   content: {
-    padding: 20,
-    gap: 20,
+    padding: space.xl,
+    gap: space.xl,
+    paddingBottom: space.xxxl,
   },
-  meta: {
-    fontSize: 13,
-  },
-  title: {
-    fontSize: 26,
+  runBlock: {
+    gap: space.xl,
   },
   session: {
-    gap: 6,
-  },
-  slotLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1,
-  },
-  question: {
-    fontSize: 18,
-  },
-  answer: {
-    fontSize: 16,
+    gap: space.sm,
   },
 });

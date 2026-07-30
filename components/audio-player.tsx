@@ -4,9 +4,8 @@ import Slider from "@react-native-community/slider";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { deleteRecordingFile } from "@/lib/recordings";
+import { HIT_SLOP, radius, space, useTheme } from "@/theme/tokens";
 
 function formatMillis(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
@@ -24,8 +23,7 @@ export function AudioPlayer({
   isProtected?: boolean;
   onDelete?: () => void;
 }) {
-  const colorScheme = useColorScheme() ?? "light";
-  const palette = Colors[colorScheme];
+  const theme = useTheme();
 
   const soundRef = useRef<Audio.Sound | null>(null);
   const scrubbingRef = useRef(false);
@@ -89,12 +87,15 @@ export function AudioPlayer({
     <View style={styles.container}>
       <View style={styles.row}>
         <Pressable
-          style={[styles.playButton, { backgroundColor: palette.tint }]}
+          style={[styles.playButton, { backgroundColor: theme.accent }]}
           onPress={togglePlay}
+          hitSlop={HIT_SLOP}
         >
-          <ThemedText style={styles.playButtonText}>{isPlaying ? "Pause" : "Play"}</ThemedText>
+          <ThemedText variant="button" color={theme.accentInk}>
+            {isPlaying ? "Pause" : "Play"}
+          </ThemedText>
         </Pressable>
-        <ThemedText style={[styles.time, { color: palette.icon }]}>
+        <ThemedText variant="bodySmall" color={theme.muted}>
           {formatMillis(position)} / {formatMillis(duration)}
         </ThemedText>
       </View>
@@ -112,16 +113,16 @@ export function AudioPlayer({
           setPosition(value);
           await soundRef.current?.setPositionAsync(value);
         }}
-        minimumTrackTintColor={palette.tint}
+        minimumTrackTintColor={theme.accent}
       />
 
       {isProtected ? (
-        <ThemedText style={[styles.note, { color: palette.icon }]}>
+        <ThemedText variant="bodySmall" color={theme.muted}>
           Kept for your Day 30 replay.
         </ThemedText>
       ) : onDelete ? (
-        <Pressable onPress={handleDelete}>
-          <ThemedText style={[styles.delete, { color: palette.icon }]}>
+        <Pressable onPress={handleDelete} style={styles.deleteLink} hitSlop={HIT_SLOP}>
+          <ThemedText variant="bodySmall" color={theme.muted} style={styles.deleteText}>
             Delete recording
           </ThemedText>
         </Pressable>
@@ -132,35 +133,29 @@ export function AudioPlayer({
 
 const styles = StyleSheet.create({
   container: {
-    gap: 8,
+    gap: space.sm,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: space.md,
   },
   playButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  playButtonText: {
-    color: "#fff",
-    fontWeight: "600",
-    fontSize: 14,
-  },
-  time: {
-    fontSize: 13,
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: space.xl,
+    paddingVertical: space.sm,
+    borderRadius: radius.md,
   },
   slider: {
     width: "100%",
     height: 32,
   },
-  note: {
-    fontSize: 13,
+  deleteLink: {
+    minHeight: 44,
+    justifyContent: "center",
   },
-  delete: {
-    fontSize: 13,
+  deleteText: {
     textDecorationLine: "underline",
   },
 });

@@ -47,7 +47,8 @@
         {
           "microphonePermission": "Thirty uses your microphone to record your prayers. Recordings stay on this device."
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true,

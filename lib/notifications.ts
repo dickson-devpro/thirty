@@ -7,7 +7,8 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 import { getDay, TOTAL_DAYS } from "../content";
-import { addDays, getActiveDates, getAnswer, getProgress, todayDateStr } from "./progress";
+import { addDays, getActiveDates, getAnswer, getEveningEntry, todayDateStr } from "./progress";
+import { getActiveRun } from "./runs";
 import { getSettings } from "./settings";
 
 const DAYS_TO_SCHEDULE = 7;
@@ -18,6 +19,8 @@ const EVENING_MESSAGES = [
   "One thing to hand over before sleep.",
   "Three minutes before bed.",
 ];
+
+const EVERGREEN_MORNING_MESSAGE = "This morning's question is ready.";
 
 interface PlannedNotification {
   date: Date;
@@ -43,12 +46,44 @@ async function ensureAndroidChannel(): Promise<void> {
   });
 }
 
-async function buildNotifications(): Promise<PlannedNotification[]> {
-  const settings = await getSettings();
-  const progress = await getProgress();
+async function buildEvergreenNotifications(
+  runId: string,
+  morningTime: string,
+  eveningTime: string,
+  rotateEveningQuestions: boolean
+): Promise<PlannedNotification[]> {
+  const today = todayDateStr();
+  const planned: PlannedNotification[] = [];
 
-  if (progress.currentDay > TOTAL_DAYS) return [];
+  for (let offset = 0; offset < DAYS_TO_SCHEDULE; offset++) {
+    const dateStr = addDays(today, offset);
 
+    const morningDone =
+      offset === 0 && Boolean(await getAnswer(runId, `evergreen:${dateStr}`, "morning"));
+    if (!morningDone) {
+      planned.push({ date: dateTimeFor(dateStr, morningTime), body: EVERGREEN_MORNING_MESSAGE });
+    }
+
+    const eveningDone =
+      offset === 0 &&
+      (rotateEveningQuestions
+        ? Boolean(await getAnswer(runId, `evergreen:${dateStr}`, "evening"))
+        : Boolean((await getEveningEntry(runId, dateStr))?.completedAt));
+    if (!eveningDone) {
+      const body = EVENING_MESSAGES[offset % EVENING_MESSAGES.length];
+      planned.push({ date: dateTimeFor(dateStr, eveningTime), body });
+    }
+  }
+
+  return planned;
+}
+
+async function buildChallengeNotifications(
+  runId: string,
+  currentDay: number,
+  morningTime: string,
+  eveningTime: string
+): Promise<PlannedNotification[]> {
   const activeDates = await getActiveDates();
   const activeDateSet = new Set(activeDates);
   const firstActiveDate = activeDates[0];
@@ -58,14 +93,11 @@ async function buildNotifications(): Promise<PlannedNotification[]> {
 
   for (let offset = 0; offset < DAYS_TO_SCHEDULE; offset++) {
     const dateStr = addDays(today, offset);
-    const projectedDay = Math.min(progress.currentDay + offset, TOTAL_DAYS);
+    const projectedDay = Math.min(currentDay + offset, TOTAL_DAYS);
     const content = getDay(projectedDay);
     if (!content) continue;
 
-    // Only "today" (offset 0) can already have a completed session —
-    // future days haven't happened yet.
-    const morningDone =
-      offset === 0 && Boolean(await getAnswer(progress.currentDay, "morning"));
+    const morningDone = offset === 0 && Boolean(await getAnswer(runId, currentDay, "morning"));
     if (!morningDone) {
       const yesterday = addDays(dateStr, -1);
       const missedYesterday =
@@ -77,15 +109,41 @@ async function buildNotifications(): Promise<PlannedNotification[]> {
         ? `Day ${projectedDay} is still here whenever you are.`
         : `Day ${projectedDay}. ${content.title}.`;
 
-      planned.push({ date: dateTimeFor(dateStr, settings.morningTime), body });
+      planned.push({ date: dateTimeFor(dateStr, morningTime), body });
     }
 
-    const eveningDone =
-      offset === 0 && Boolean(await getAnswer(progress.currentDay, "evening"));
+    const eveningDone = offset === 0 && Boolean(await getAnswer(runId, currentDay, "evening"));
     if (!eveningDone) {
       const body = EVENING_MESSAGES[(projectedDay - 1) % EVENING_MESSAGES.length];
-      planned.push({ date: dateTimeFor(dateStr, settings.eveningTime), body });
+      planned.push({ date: dateTimeFor(dateStr, eveningTime), body });
     }
+  }
+
+  return planned;
+}
+
+async function buildNotifications(): Promise<PlannedNotification[]> {
+  const settings = await getSettings();
+  const run = await getActiveRun();
+
+  let planned: PlannedNotification[];
+  if (run.currentDay <= TOTAL_DAYS) {
+    planned = await buildChallengeNotifications(
+      run.id,
+      run.currentDay,
+      settings.morningTime,
+      settings.eveningTime
+    );
+  } else if (!run.acknowledgedAt) {
+    // Mid-handover: no day content to reference yet, and it's short-lived.
+    planned = [];
+  } else {
+    planned = await buildEvergreenNotifications(
+      run.id,
+      settings.morningTime,
+      settings.eveningTime,
+      settings.rotateEveningQuestions
+    );
   }
 
   const now = Date.now();

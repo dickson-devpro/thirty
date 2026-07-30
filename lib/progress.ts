@@ -1,23 +1,37 @@
 /**
- * Local progress storage.
+ * Local answer storage + the global streak, on-device (AsyncStorage).
  *
- * Everything here lives on-device (AsyncStorage) — no backend, no sync.
- * Answers are keyed by day and session slot so morning and evening are
- * tracked separately. A day only advances once both are saved.
+ * Answers are scoped by run (see lib/runs.ts) so the challenge can be
+ * repeated without ever overwriting a previous run. `run-1` keeps the
+ * original, unprefixed key shape so existing on-device data needs no
+ * migration; run-2 onward get run-prefixed keys.
  *
- * The streak is never stored as an incremental counter that drifts from
- * the answers themselves — recalculateStreak() rebuilds it from the
- * saved answers every time, so it can't get out of sync with reality.
+ * The `unit` a session is keyed on is either a challenge day number
+ * (1-30) or, in evergreen mode, a synthetic string like
+ * `evergreen:2026-08-30` — both live in the same flat store. The streak
+ * is deliberately global and unaware of runs or modes: recalculateStreak
+ * just scans every saved answer's `savedAt`, so a day counts as active
+ * whether it came from a challenge day, a repeat run, or an evergreen
+ * day. Evening entries (see below) are folded into the same date set.
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { SessionSlot } from "../content";
+import { advanceIfCurrent, DEFAULT_RUN_ID } from "./runs";
 
 const ANSWERS_KEY = "thirty:answers";
 const PROGRESS_KEY = "thirty:progress";
+const EVENING_ENTRIES_KEY = "thirty:eveningEntries";
 
 const GRACE_DAYS_PER_MONTH = 2;
+
+/** Fixed clock cutover for the morning/evening theme (see theme/tokens.ts) — not the user's own reminder times. */
+const EVENING_STARTS_AT = 17;
+
+export function currentSlot(): SessionSlot {
+  return new Date().getHours() >= EVENING_STARTS_AT ? "evening" : "morning";
+}
 
 /** A session can have text, voice, or both — but at least one, once saved. */
 export interface Answer {
@@ -27,7 +41,6 @@ export interface Answer {
 }
 
 export interface Progress {
-  currentDay: number;
   streakDays: number;
   /** YYYY-MM-DD of the last calendar day with a completed session. "" if none yet. */
   lastActiveDate: string;
@@ -39,15 +52,40 @@ export type DayStatus = "done" | "current" | "upcoming";
 
 type AnswerMap = Record<string, Answer>;
 
+/** One optional field within an evening entry. */
+export interface EveningField {
+  text?: string;
+  audioUri?: string;
+}
+
+/**
+ * One evening in evergreen mode. Pause and Rest capture nothing, so
+ * they aren't fields here. Thank/Look back/Release are each optional —
+ * all three can be skipped. `completedAt` is set on reaching Rest,
+ * written or not: silence is a legitimate evening.
+ */
+export interface EveningEntry {
+  date: string;
+  thank?: EveningField;
+  review?: EveningField;
+  release?: EveningField;
+  completedAt?: string;
+}
+
+type EveningEntryMap = Record<string, EveningEntry>;
+
 const DEFAULT_PROGRESS: Progress = {
-  currentDay: 1,
   streakDays: 0,
   lastActiveDate: "",
   graceUsed: {},
 };
 
-function answerKey(day: number, slot: SessionSlot): string {
-  return `${day}:${slot}`;
+function answerKey(runId: string, unit: number | string, slot: SessionSlot): string {
+  return runId === DEFAULT_RUN_ID ? `${unit}:${slot}` : `${runId}:${unit}:${slot}`;
+}
+
+function eveningEntryKey(runId: string, date: string): string {
+  return runId === DEFAULT_RUN_ID ? date : `${runId}:${date}`;
 }
 
 async function readAnswers(): Promise<AnswerMap> {
@@ -57,6 +95,15 @@ async function readAnswers(): Promise<AnswerMap> {
 
 async function writeAnswers(answers: AnswerMap): Promise<void> {
   await AsyncStorage.setItem(ANSWERS_KEY, JSON.stringify(answers));
+}
+
+async function readEveningEntries(): Promise<EveningEntryMap> {
+  const raw = await AsyncStorage.getItem(EVENING_ENTRIES_KEY);
+  return raw ? JSON.parse(raw) : {};
+}
+
+async function writeEveningEntries(entries: EveningEntryMap): Promise<void> {
+  await AsyncStorage.setItem(EVENING_ENTRIES_KEY, JSON.stringify(entries));
 }
 
 async function readProgress(): Promise<Progress> {
@@ -101,20 +148,22 @@ export function addDays(dateStr: string, n: number): string {
 }
 
 export async function getAnswer(
-  day: number,
+  runId: string,
+  unit: number | string,
   slot: SessionSlot
 ): Promise<Answer | undefined> {
   const answers = await readAnswers();
-  return answers[answerKey(day, slot)];
+  return answers[answerKey(runId, unit, slot)];
 }
 
 export async function getDayAnswers(
+  runId: string,
   day: number
 ): Promise<Record<SessionSlot, Answer | undefined>> {
   const answers = await readAnswers();
   return {
-    morning: answers[answerKey(day, "morning")],
-    evening: answers[answerKey(day, "evening")],
+    morning: answers[answerKey(runId, day, "morning")],
+    evening: answers[answerKey(runId, day, "evening")],
   };
 }
 
@@ -122,17 +171,53 @@ export async function getProgress(): Promise<Progress> {
   return readProgress();
 }
 
-/** Sorted, deduped YYYY-MM-DD dates on which any session was completed. */
-export async function getActiveDates(): Promise<string[]> {
-  const answers = await readAnswers();
-  return Array.from(
-    new Set(Object.values(answers).map((a) => toDateStr(new Date(a.savedAt))))
-  ).sort();
+export async function getEveningEntry(
+  runId: string,
+  date: string
+): Promise<EveningEntry | undefined> {
+  const entries = await readEveningEntries();
+  return entries[eveningEntryKey(runId, date)];
 }
 
-export function getDayStatus(day: number, progress: Progress): DayStatus {
-  if (day < progress.currentDay) return "done";
-  if (day === progress.currentDay) return "current";
+/** Merges a single field into that date's evening entry. Creates the entry if needed. No validation. */
+export async function saveEveningField(
+  runId: string,
+  date: string,
+  field: "thank" | "review" | "release",
+  value: EveningField
+): Promise<void> {
+  const entries = await readEveningEntries();
+  const key = eveningEntryKey(runId, date);
+  const existing = entries[key] ?? { date };
+  entries[key] = { ...existing, [field]: value };
+  await writeEveningEntries(entries);
+}
+
+/** Marks the evening done on reaching Rest — with or without anything written. */
+export async function completeEvening(runId: string, date: string): Promise<void> {
+  const entries = await readEveningEntries();
+  const key = eveningEntryKey(runId, date);
+  const existing = entries[key] ?? { date };
+  entries[key] = { ...existing, completedAt: new Date().toISOString() };
+  await writeEveningEntries(entries);
+}
+
+/** Sorted, deduped YYYY-MM-DD dates on which any session was completed, across every run and mode. */
+export async function getActiveDates(): Promise<string[]> {
+  const answers = await readAnswers();
+  const eveningEntries = await readEveningEntries();
+
+  const fromAnswers = Object.values(answers).map((a) => toDateStr(new Date(a.savedAt)));
+  const fromEvenings = Object.values(eveningEntries)
+    .filter((e) => e.completedAt)
+    .map((e) => e.date);
+
+  return Array.from(new Set([...fromAnswers, ...fromEvenings])).sort();
+}
+
+export function getDayStatus(day: number, currentDay: number): DayStatus {
+  if (day < currentDay) return "done";
+  if (day === currentDay) return "current";
   return "upcoming";
 }
 
@@ -143,12 +228,13 @@ export function daysSinceLastActive(progress: Progress): number | null {
 }
 
 /**
- * Rebuild streakDays, lastActiveDate and graceUsed from the saved answers.
- * A calendar day counts if either session that day was completed.
- * Consecutive active days extend the streak; a single skipped day is
- * bridged by a grace day (max 2 per calendar month); anything wider
- * breaks the chain and this active day starts a new one. This is a
- * silent recalculation — it never surfaces as an alert.
+ * Rebuild streakDays, lastActiveDate and graceUsed from every saved
+ * answer and evening entry, across every run and mode. A calendar day
+ * counts if any session that day was completed. Consecutive active days
+ * extend the streak; a single skipped day is bridged by a grace day (max
+ * 2 per calendar month); anything wider breaks the chain and this active
+ * day starts a new one. This is a silent recalculation — it never
+ * surfaces as an alert.
  */
 export async function recalculateStreak(): Promise<Progress> {
   const progress = await readProgress();
@@ -198,47 +284,52 @@ export async function recalculateStreak(): Promise<Progress> {
 }
 
 /**
- * Save part of an answer for a day/slot (text and/or audio) and mark
- * that session complete — there is no separate "complete" step. If this
- * was the last of the two sessions for the current day, currentDay
- * advances. Returns the freshly recalculated progress so callers don't
- * need a second read.
+ * Save part of an answer for a run/unit/slot (text and/or audio) and
+ * mark that session complete — there is no separate "complete" step. If
+ * `unit` is a challenge day number and this was the last of the two
+ * sessions for that day, and it's still the run's current day, the run
+ * advances (see lib/runs.ts). Evergreen units (strings) never advance a
+ * run. Returns the freshly recalculated streak so callers don't need a
+ * second read.
  */
 async function saveSessionAnswer(
-  day: number,
+  runId: string,
+  unit: number | string,
   slot: SessionSlot,
   patch: Partial<Pick<Answer, "text" | "audioUri">>
 ): Promise<Progress> {
   const answers = await readAnswers();
-  const key = answerKey(day, slot);
+  const key = answerKey(runId, unit, slot);
   answers[key] = { ...answers[key], ...patch, savedAt: new Date().toISOString() };
   await writeAnswers(answers);
 
-  const otherSlot: SessionSlot = slot === "morning" ? "evening" : "morning";
-  const bothDone = Boolean(answers[answerKey(day, otherSlot)]);
-
-  const progress = await readProgress();
-  if (bothDone && day === progress.currentDay) {
-    await writeProgress({ ...progress, currentDay: day + 1 });
+  if (typeof unit === "number") {
+    const otherSlot: SessionSlot = slot === "morning" ? "evening" : "morning";
+    const bothDone = Boolean(answers[answerKey(runId, unit, otherSlot)]);
+    if (bothDone) {
+      await advanceIfCurrent(runId, unit);
+    }
   }
 
   return recalculateStreak();
 }
 
 export async function saveTextAnswer(
-  day: number,
+  runId: string,
+  unit: number | string,
   slot: SessionSlot,
   text: string
 ): Promise<Progress> {
-  return saveSessionAnswer(day, slot, { text });
+  return saveSessionAnswer(runId, unit, slot, { text });
 }
 
 export async function saveVoiceAnswer(
-  day: number,
+  runId: string,
+  unit: number | string,
   slot: SessionSlot,
   audioUri: string
 ): Promise<Progress> {
-  return saveSessionAnswer(day, slot, { audioUri });
+  return saveSessionAnswer(runId, unit, slot, { audioUri });
 }
 
 /**
@@ -246,11 +337,15 @@ export async function saveVoiceAnswer(
  * separately, by the caller, via lib/recordings.ts). The record itself
  * is kept — even if that leaves it with neither text nor audio — so a
  * completed session stays completed; deleting old audio should never
- * un-advance currentDay or shrink a past streak.
+ * un-advance a run or shrink a past streak.
  */
-export async function clearAudioAnswer(day: number, slot: SessionSlot): Promise<void> {
+export async function clearAudioAnswer(
+  runId: string,
+  unit: number | string,
+  slot: SessionSlot
+): Promise<void> {
   const answers = await readAnswers();
-  const key = answerKey(day, slot);
+  const key = answerKey(runId, unit, slot);
   const existing = answers[key];
   if (!existing?.audioUri) return;
 

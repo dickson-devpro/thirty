@@ -8,6 +8,12 @@ const SETTINGS_KEY = "thirty:settings";
 
 export type InputMode = "text" | "voice";
 
+/** One movement in a user's own evergreen rule, e.g. { name: "Gratitude", durationSeconds: 300 }. */
+export interface RuleMovement {
+  name: string;
+  durationSeconds: number;
+}
+
 export interface Settings {
   /** "HH:mm", 24-hour, local time. */
   morningTime: string;
@@ -15,6 +21,10 @@ export interface Settings {
   notificationsEnabled: boolean;
   /** Last choice between typing and recording, remembered across sessions. */
   inputMode: InputMode;
+  /** The user's own template, built on Day 30. Undefined until then. */
+  myRule?: RuleMovement[];
+  /** Off by default: evening stays the fixed five-movement pattern. */
+  rotateEveningQuestions: boolean;
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -22,6 +32,7 @@ const DEFAULT_SETTINGS: Settings = {
   eveningTime: "21:30",
   notificationsEnabled: false,
   inputMode: "text",
+  rotateEveningQuestions: false,
 };
 
 export async function getSettings(): Promise<Settings> {
