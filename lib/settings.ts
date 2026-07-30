@@ -23,8 +23,8 @@ export interface Settings {
   inputMode: InputMode;
   /** The user's own template, built on Day 30. Undefined until then. */
   myRule?: RuleMovement[];
-  /** Off by default: evening stays the fixed five-movement pattern. */
-  rotateEveningQuestions: boolean;
+  /** Which milestone-day export nudge cards (8, 16, 31 — i.e. "just finished 7/15/30") have already been shown, so each shows exactly once. */
+  exportPromptsShown: number[];
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS: Settings = {
   eveningTime: "21:30",
   notificationsEnabled: false,
   inputMode: "text",
-  rotateEveningQuestions: false,
+  exportPromptsShown: [],
 };
 
 export async function getSettings(): Promise<Settings> {

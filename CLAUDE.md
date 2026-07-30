@@ -48,10 +48,12 @@ These are settled. Don't reopen them without being asked to.
   hidden until the end.
 
 ### Content
-- **Scripture references only — never verse text.** Modern translations are
-  copyrighted and need licensing. `scriptureRef: "Psalm 13"` is correct;
-  pasting the verse is not. Text gets added once a translation is licensed,
-  without touching the content file.
+- **Scripture text is World English Bible (WEB), public domain.** Every
+  `ContentDay` carries both `scriptureRef` and `scriptureText` — never show
+  a reference without its text. `scriptureText` is static, fetched once
+  from bible-api.com for the matching `scriptureRef`, and written directly
+  into `content/days.ts`. Never fetched at runtime. A different translation
+  would need its own licensing check before replacing WEB.
 - **Challenge days and Path days are the same shape** (`ContentDay`). One set
   of screens renders both. Don't fork this.
 - `content/days.ts` is a manuscript. Treat edits there as editorial, not
@@ -128,7 +130,6 @@ The copy is part of the product. Match the voice already in `content/days.ts`.
 
 - The real app name (`thirty` is a placeholder — folder name, `app.json`,
   and bundle identifier all still need it)
-- Bible translation to license
 - Paywall pricing implementation
 
 ---

@@ -134,5 +134,5 @@ export const questionBank: BankQuestion[] = [
   { id: "r5", tag: "ordinary", question: "Who will you see today? Pray for one of them now." },
   { id: "r6", tag: "ordinary", question: "What are you dreading this week?" },
   { id: "r7", tag: "ordinary", question: "What would make today count?" },
-  { id: "r8", tag: "ordinary", question: "Nothing in particular. Just talk." },
+  { id: "r8", tag: "ordinary", question: "Nothing in particular. Talk." },
 ];

@@ -118,7 +118,7 @@ export function AudioPlayer({
 
       {isProtected ? (
         <ThemedText variant="bodySmall" color={theme.muted}>
-          Kept for your Day 30 replay.
+          Kept for your Day 30 comparison.
         </ThemedText>
       ) : onDelete ? (
         <Pressable onPress={handleDelete} style={styles.deleteLink} hitSlop={HIT_SLOP}>

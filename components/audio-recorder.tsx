@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Audio } from "expo-av";
 import * as Haptics from "expo-haptics";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -7,7 +7,12 @@ import { ThemedText } from "@/components/themed-text";
 import { requestMicPermission, startRecording, stopRecording } from "@/lib/recordings";
 import { control, radius, space, useTheme } from "@/theme/tokens";
 
-type Status = "idle" | "requesting" | "counting-down" | "recording" | "saving";
+export type AudioRecorderStatus = "idle" | "requesting" | "counting-down" | "recording" | "saving";
+
+export interface AudioRecorderHandle {
+  /** Resolves with the new recording's URI, or undefined if nothing was recording. */
+  stop: () => Promise<string | undefined>;
+}
 
 function formatElapsed(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -15,28 +20,32 @@ function formatElapsed(totalSeconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-export function AudioRecorder({
-  runId,
-  unit,
-  slot,
-  silenceSeconds,
-  durationSeconds,
-  onSaved,
-}: {
-  runId: string;
-  unit: number | string;
-  slot: string;
-  silenceSeconds?: number;
-  durationSeconds?: number;
-  onSaved: (uri: string) => void;
-}) {
+export const AudioRecorder = forwardRef<
+  AudioRecorderHandle,
+  {
+    runId: string;
+    unit: number | string;
+    slot: string;
+    silenceSeconds?: number;
+    durationSeconds?: number;
+    onSaved: (uri: string) => void;
+    onStatusChange?: (status: AudioRecorderStatus) => void;
+  }
+>(function AudioRecorder(
+  { runId, unit, slot, silenceSeconds, durationSeconds, onSaved, onStatusChange },
+  ref
+) {
   const theme = useTheme();
 
-  const [status, setStatus] = useState<Status>("idle");
+  const [status, setStatus] = useState<AudioRecorderStatus>("idle");
   const [countdown, setCountdown] = useState(silenceSeconds ?? 0);
   const [elapsed, setElapsed] = useState(0);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const recordingRef = useRef<Audio.Recording | null>(null);
+
+  useEffect(() => {
+    onStatusChange?.(status);
+  }, [status, onStatusChange]);
 
   useEffect(() => {
     return () => {
@@ -85,9 +94,9 @@ export function AudioRecorder({
     }
   };
 
-  const handleStop = async () => {
+  const handleStop = async (): Promise<string | undefined> => {
     const recording = recordingRef.current;
-    if (!recording) return;
+    if (!recording) return undefined;
     setStatus("saving");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const uri = await stopRecording(recording, runId, unit, slot);
@@ -95,7 +104,10 @@ export function AudioRecorder({
     setElapsed(0);
     setStatus("idle");
     onSaved(uri);
+    return uri;
   };
+
+  useImperativeHandle(ref, () => ({ stop: handleStop }));
 
   if (status === "counting-down") {
     return (
@@ -144,7 +156,7 @@ export function AudioRecorder({
       </ThemedText>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   center: {

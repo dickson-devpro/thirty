@@ -175,7 +175,7 @@ export function EveningWalkthrough({
           disabled={isPause && countdown > 0}
         >
           <ThemedText variant="button" color={theme.accentInk}>
-            {isLast ? "Done" : "Next"}
+            {isLast ? "Goodnight" : "Next"}
           </ThemedText>
         </Pressable>
       </View>

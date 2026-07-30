@@ -7,7 +7,11 @@
 import { Audio } from "expo-av";
 import { Directory, File, Paths } from "expo-file-system";
 
-import { DEFAULT_RUN_ID } from "./runs";
+import { getDayAnswers } from "./progress";
+import { getRedoAttempts } from "./redo";
+import { DEFAULT_RUN_ID, getRuns } from "./runs";
+
+const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 const recordingsDir = new Directory(Paths.document, "recordings");
 
@@ -81,4 +85,68 @@ export async function stopRecording(
 export function deleteRecordingFile(uri: string): void {
   const file = new File(uri);
   if (file.exists) file.delete();
+}
+
+export interface StorageStats {
+  count: number;
+  totalBytes: number;
+}
+
+function listRecordingFiles(): File[] {
+  if (!recordingsDir.exists) return [];
+  return recordingsDir.list().filter((entry): entry is File => entry instanceof File);
+}
+
+export function getStorageStats(): StorageStats {
+  const files = listRecordingFiles();
+  return {
+    count: files.length,
+    totalBytes: files.reduce((sum, f) => sum + f.size, 0),
+  };
+}
+
+/**
+ * Every recording URI that must never be swept by age — day 1 and day 29
+ * across every run, canonical answer and every redo attempt alike. Built
+ * from the data (not the filename) so it stays correct regardless of
+ * naming scheme.
+ */
+export async function getProtectedRecordingUris(): Promise<Set<string>> {
+  const runs = await getRuns();
+  const uris = new Set<string>();
+
+  for (const run of runs) {
+    for (const day of [1, 29]) {
+      const { morning, evening } = await getDayAnswers(run.id, day);
+      if (morning?.audioUri) uris.add(morning.audioUri);
+      if (evening?.audioUri) uris.add(evening.audioUri);
+
+      for (const slot of ["morning", "evening"] as const) {
+        const attempts = await getRedoAttempts(run.id, day, slot);
+        for (const attempt of attempts) {
+          if (attempt.audioUri) uris.add(attempt.audioUri);
+        }
+      }
+    }
+  }
+
+  return uris;
+}
+
+/** Deletes recordings older than 90 days, skipping anything protected. Returns how many were removed. */
+export async function deleteRecordingsOlderThan90Days(): Promise<number> {
+  const protectedUris = await getProtectedRecordingUris();
+  const cutoff = Date.now() - NINETY_DAYS_MS;
+  let deleted = 0;
+
+  for (const file of listRecordingFiles()) {
+    if (protectedUris.has(file.uri)) continue;
+    const modified = file.modificationTime;
+    if (modified !== null && modified < cutoff) {
+      file.delete();
+      deleted += 1;
+    }
+  }
+
+  return deleted;
 }

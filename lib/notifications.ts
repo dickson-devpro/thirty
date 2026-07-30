@@ -7,8 +7,8 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 import { getDay, TOTAL_DAYS } from "../content";
+import { maybeAdvanceDay } from "./day-advance";
 import { addDays, getActiveDates, getAnswer, getEveningEntry, todayDateStr } from "./progress";
-import { getActiveRun } from "./runs";
 import { getSettings } from "./settings";
 
 const DAYS_TO_SCHEDULE = 7;
@@ -49,8 +49,7 @@ async function ensureAndroidChannel(): Promise<void> {
 async function buildEvergreenNotifications(
   runId: string,
   morningTime: string,
-  eveningTime: string,
-  rotateEveningQuestions: boolean
+  eveningTime: string
 ): Promise<PlannedNotification[]> {
   const today = todayDateStr();
   const planned: PlannedNotification[] = [];
@@ -65,10 +64,7 @@ async function buildEvergreenNotifications(
     }
 
     const eveningDone =
-      offset === 0 &&
-      (rotateEveningQuestions
-        ? Boolean(await getAnswer(runId, `evergreen:${dateStr}`, "evening"))
-        : Boolean((await getEveningEntry(runId, dateStr))?.completedAt));
+      offset === 0 && Boolean((await getEveningEntry(runId, dateStr))?.completedAt);
     if (!eveningDone) {
       const body = EVENING_MESSAGES[offset % EVENING_MESSAGES.length];
       planned.push({ date: dateTimeFor(dateStr, eveningTime), body });
@@ -124,7 +120,7 @@ async function buildChallengeNotifications(
 
 async function buildNotifications(): Promise<PlannedNotification[]> {
   const settings = await getSettings();
-  const run = await getActiveRun();
+  const run = await maybeAdvanceDay();
 
   let planned: PlannedNotification[];
   if (run.currentDay <= TOTAL_DAYS) {
@@ -138,12 +134,7 @@ async function buildNotifications(): Promise<PlannedNotification[]> {
     // Mid-handover: no day content to reference yet, and it's short-lived.
     planned = [];
   } else {
-    planned = await buildEvergreenNotifications(
-      run.id,
-      settings.morningTime,
-      settings.eveningTime,
-      settings.rotateEveningQuestions
-    );
+    planned = await buildEvergreenNotifications(run.id, settings.morningTime, settings.eveningTime);
   }
 
   const now = Date.now();

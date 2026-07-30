@@ -1,18 +1,53 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AudioPlayer } from "@/components/audio-player";
+import { AudioRecorder, AudioRecorderHandle } from "@/components/audio-recorder";
 import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
-import { getBlockForDay, getDay, TOTAL_DAYS } from "@/content";
-import { Answer, clearAudioAnswer, getDayAnswers } from "@/lib/progress";
-import { isRecordingProtected } from "@/lib/recordings";
-import { getActiveRun, getRuns, Run } from "@/lib/runs";
-import { space, useTheme } from "@/theme/tokens";
+import { getBlockForDay, getDay, SessionSlot, TOTAL_DAYS } from "@/content";
+import { maybeAdvanceDay } from "@/lib/day-advance";
+import { Answer, clearAudioAnswer, clearTextAnswer, editAnswerAudio, editAnswerText, getDayAnswers } from "@/lib/progress";
+import { deleteRecordingFile, isRecordingProtected } from "@/lib/recordings";
+import { addRedoAttempt, clearRedoAttemptAudio, clearRedoAttemptText, getRedoAttempts, RedoAttempt } from "@/lib/redo";
+import { getRuns, Run } from "@/lib/runs";
+import { InputMode } from "@/lib/settings";
+import { HIT_SLOP, radius, space, useTheme } from "@/theme/tokens";
 
-type DayAnswers = Record<"morning" | "evening", Answer | undefined>;
+type DayAnswers = Record<SessionSlot, Answer | undefined>;
+type DayRedos = Record<SessionSlot, RedoAttempt[]>;
+type EditTarget = { runId: string; slot: SessionSlot };
+
+type AttemptKind = "canonical" | "redo";
+interface AttemptView {
+  kind: AttemptKind;
+  id: string;
+  date: string;
+  text?: string;
+  audioUri?: string;
+}
+
+function toAttempts(canonical: Answer | undefined, redos: RedoAttempt[]): AttemptView[] {
+  const list: AttemptView[] = [];
+  if (canonical) {
+    list.push({ kind: "canonical", id: "canonical", date: canonical.savedAt, text: canonical.text, audioUri: canonical.audioUri });
+  }
+  for (const attempt of redos) {
+    list.push({ kind: "redo", id: attempt.id, date: attempt.createdAt, text: attempt.text, audioUri: attempt.audioUri });
+  }
+  return list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+function formatRelativeDate(iso: string): string {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 14) return `${days} days ago`;
+  if (days < 60) return `${Math.round(days / 7)} weeks ago`;
+  return `${Math.round(days / 30)} months ago`;
+}
 
 export default function DayDetailScreen() {
   const { day: dayParam } = useLocalSearchParams<{ day: string }>();
@@ -21,19 +56,35 @@ export default function DayDetailScreen() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [activeRun, setActiveRun] = useState<Run | null>(null);
   const [answersByRun, setAnswersByRun] = useState<Record<string, DayAnswers>>({});
+  const [redosByRun, setRedosByRun] = useState<Record<string, DayRedos>>({});
+  const [editing, setEditing] = useState<EditTarget | null>(null);
+  const [redoing, setRedoing] = useState<EditTarget | null>(null);
 
   const load = useCallback(async () => {
-    const [allRuns, active] = await Promise.all([getRuns(), getActiveRun()]);
+    const [allRuns, active] = await Promise.all([getRuns(), maybeAdvanceDay()]);
     setRuns(allRuns);
     setActiveRun(active);
 
     const revealAll = active.currentDay > TOTAL_DAYS;
     const runsToShow = revealAll ? allRuns : [active];
 
-    const entries = await Promise.all(
-      runsToShow.map(async (run) => [run.id, await getDayAnswers(run.id, dayNumber)] as const)
+    const answerEntries: [string, DayAnswers][] = [];
+    const redoEntries: [string, DayRedos][] = [];
+
+    await Promise.all(
+      runsToShow.map(async (run) => {
+        const answers = await getDayAnswers(run.id, dayNumber);
+        answerEntries.push([run.id, answers]);
+        const [morning, evening] = await Promise.all([
+          getRedoAttempts(run.id, dayNumber, "morning"),
+          getRedoAttempts(run.id, dayNumber, "evening"),
+        ]);
+        redoEntries.push([run.id, { morning, evening }]);
+      })
     );
-    setAnswersByRun(Object.fromEntries(entries));
+
+    setAnswersByRun(Object.fromEntries(answerEntries));
+    setRedosByRun(Object.fromEntries(redoEntries));
   }, [dayNumber]);
 
   useEffect(() => {
@@ -55,15 +106,15 @@ export default function DayDetailScreen() {
 
   const revealAll = Boolean(activeRun && activeRun.currentDay > TOTAL_DAYS);
   const runsToShow = revealAll ? runs : activeRun ? [activeRun] : [];
+  const isRedoing = redoing !== null;
+  const eyebrow = isRedoing ? `Day ${dayNumber} · again` : `Day ${dayNumber} · ${block?.title}`;
 
   return (
     <ThemedScreen>
-      <Stack.Screen options={{ title: `Day ${day.day}` }} />
+      <Stack.Screen options={{ title: isRedoing ? `Day ${dayNumber} · again` : `Day ${dayNumber}` }} />
       <SafeAreaView style={styles.flex} edges={["bottom"]}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText variant="meta">
-            Day {day.day} · {block?.title}
-          </ThemedText>
+          <ThemedText variant="meta">{eyebrow}</ThemedText>
 
           <ThemedText variant="title">{day.title}</ThemedText>
 
@@ -74,6 +125,13 @@ export default function DayDetailScreen() {
               label={runsToShow.length > 1 ? `Run ${index + 1}` : undefined}
               day={day.day}
               answers={answersByRun[run.id]}
+              redos={redosByRun[run.id]}
+              editing={editing}
+              redoing={redoing}
+              onStartEdit={(slot) => setEditing({ runId: run.id, slot })}
+              onCancelEdit={() => setEditing(null)}
+              onStartRedo={(slot) => setRedoing({ runId: run.id, slot })}
+              onCancelRedo={() => setRedoing(null)}
               onChanged={load}
             />
           ))}
@@ -88,16 +146,28 @@ function RunAnswers({
   label,
   day,
   answers,
+  redos,
+  editing,
+  redoing,
+  onStartEdit,
+  onCancelEdit,
+  onStartRedo,
+  onCancelRedo,
   onChanged,
 }: {
   runId: string;
   label?: string;
   day: number;
   answers: DayAnswers | undefined;
+  redos: DayRedos | undefined;
+  editing: EditTarget | null;
+  redoing: EditTarget | null;
+  onStartEdit: (slot: SessionSlot) => void;
+  onCancelEdit: () => void;
+  onStartRedo: (slot: SessionSlot) => void;
+  onCancelRedo: () => void;
   onChanged: () => void;
 }) {
-  const theme = useTheme();
-  const protectedRecording = isRecordingProtected(day);
   const dayContent = getDay(day)!;
 
   return (
@@ -108,24 +178,336 @@ function RunAnswers({
         <View key={slot} style={styles.session}>
           <ThemedText variant="meta">{slot.toUpperCase()}</ThemedText>
           <ThemedText variant="questionSmall">{dayContent[slot].question}</ThemedText>
-          {answers?.[slot]?.text ? <ThemedText variant="body">{answers[slot]!.text}</ThemedText> : null}
-          {answers?.[slot]?.audioUri ? (
-            <AudioPlayer
-              uri={answers[slot]!.audioUri!}
-              isProtected={protectedRecording}
-              onDelete={async () => {
-                await clearAudioAnswer(runId, day, slot);
-                onChanged();
-              }}
-            />
-          ) : null}
-          {!answers?.[slot]?.text && !answers?.[slot]?.audioUri ? (
-            <ThemedText variant="body" color={theme.muted}>
-              Nothing recorded here.
-            </ThemedText>
-          ) : null}
+          <SlotAttempts
+            runId={runId}
+            day={day}
+            slot={slot}
+            canonical={answers?.[slot]}
+            redoAttempts={redos?.[slot] ?? []}
+            isEditingCanonical={editing?.runId === runId && editing?.slot === slot}
+            isRedoing={redoing?.runId === runId && redoing?.slot === slot}
+            onStartEdit={() => onStartEdit(slot)}
+            onCancelEdit={onCancelEdit}
+            onStartRedo={() => onStartRedo(slot)}
+            onCancelRedo={onCancelRedo}
+            onChanged={onChanged}
+          />
         </View>
       ))}
+    </View>
+  );
+}
+
+function SlotAttempts({
+  runId,
+  day,
+  slot,
+  canonical,
+  redoAttempts,
+  isEditingCanonical,
+  isRedoing,
+  onStartEdit,
+  onCancelEdit,
+  onStartRedo,
+  onCancelRedo,
+  onChanged,
+}: {
+  runId: string;
+  day: number;
+  slot: SessionSlot;
+  canonical: Answer | undefined;
+  redoAttempts: RedoAttempt[];
+  isEditingCanonical: boolean;
+  isRedoing: boolean;
+  onStartEdit: () => void;
+  onCancelEdit: () => void;
+  onStartRedo: () => void;
+  onCancelRedo: () => void;
+  onChanged: () => void;
+}) {
+  const theme = useTheme();
+  const protectedRecording = isRecordingProtected(day);
+  const attempts = toAttempts(canonical, redoAttempts);
+
+  const handleDeleteText = (attempt: AttemptView) => {
+    Alert.alert("Delete this answer?", undefined, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          if (attempt.kind === "canonical") await clearTextAnswer(runId, day, slot);
+          else await clearRedoAttemptText(runId, day, slot, attempt.id);
+          onChanged();
+        },
+      },
+    ]);
+  };
+
+  const handleDeleteAudio = (attempt: AttemptView) => {
+    Alert.alert("Delete this recording?", "This can't be undone.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          deleteRecordingFile(attempt.audioUri!);
+          if (attempt.kind === "canonical") await clearAudioAnswer(runId, day, slot);
+          else await clearRedoAttemptAudio(runId, day, slot, attempt.id);
+          onChanged();
+        },
+      },
+    ]);
+  };
+
+  return (
+    <View style={styles.slotAttempts}>
+      {attempts.length === 0 ? (
+        <ThemedText variant="body" color={theme.muted}>
+          Nothing recorded here.
+        </ThemedText>
+      ) : (
+        attempts.map((attempt) => {
+          if (attempt.kind === "canonical" && isEditingCanonical) {
+            return (
+              <CanonicalEditForm
+                key={attempt.id}
+                runId={runId}
+                day={day}
+                slot={slot}
+                answer={canonical}
+                onCancel={onCancelEdit}
+                onChanged={onChanged}
+              />
+            );
+          }
+
+          const isProtectedHere = attempt.kind === "canonical" && protectedRecording;
+
+          return (
+            <View key={attempt.id} style={[styles.attemptCard, { borderColor: theme.line }]}>
+              <ThemedText variant="meta">
+                {attempt.kind === "canonical" ? "Original" : "Redo"} · {formatRelativeDate(attempt.date)}
+              </ThemedText>
+              {attempt.text ? <ThemedText variant="body">{attempt.text}</ThemedText> : null}
+              {attempt.audioUri ? (
+                <AudioPlayer
+                  uri={attempt.audioUri}
+                  isProtected={isProtectedHere}
+                  onDelete={isProtectedHere ? undefined : () => handleDeleteAudio(attempt)}
+                />
+              ) : null}
+              {!attempt.text && !attempt.audioUri ? (
+                <ThemedText variant="body" color={theme.muted}>
+                  Marked done — nothing written.
+                </ThemedText>
+              ) : null}
+
+              <View style={styles.attemptActions}>
+                {attempt.text ? (
+                  <Pressable onPress={() => handleDeleteText(attempt)} hitSlop={HIT_SLOP} style={styles.editLink}>
+                    <ThemedText variant="bodySmall" color={theme.muted}>
+                      Delete answer
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
+                {attempt.kind === "canonical" ? (
+                  <Pressable onPress={onStartEdit} hitSlop={HIT_SLOP} style={styles.editLink}>
+                    <ThemedText variant="button" color={theme.accent}>
+                      Edit
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          );
+        })
+      )}
+
+      {isRedoing ? (
+        <RedoForm
+          runId={runId}
+          day={day}
+          slot={slot}
+          onCancel={onCancelRedo}
+          onSaved={() => {
+            onCancelRedo();
+            onChanged();
+          }}
+        />
+      ) : (
+        <Pressable onPress={onStartRedo} hitSlop={HIT_SLOP} style={styles.editLink}>
+          <ThemedText variant="button" color={theme.accent}>
+            Answer this again
+          </ThemedText>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function CanonicalEditForm({
+  runId,
+  day,
+  slot,
+  answer,
+  onCancel,
+  onChanged,
+}: {
+  runId: string;
+  day: number;
+  slot: SessionSlot;
+  answer: Answer | undefined;
+  onCancel: () => void;
+  onChanged: () => void;
+}) {
+  const theme = useTheme();
+  const isProtected = isRecordingProtected(day);
+  const [inputMode, setInputMode] = useState<InputMode>(answer?.audioUri && !answer?.text ? "voice" : "text");
+  const [text, setText] = useState(answer?.text ?? "");
+  const recorderRef = useRef<AudioRecorderHandle>(null);
+
+  const showTextInput = inputMode === "text" || isProtected;
+
+  const handleSaveText = async () => {
+    await editAnswerText(runId, day, slot, text.trim());
+    onCancel();
+    onChanged();
+  };
+
+  const handleVoiceSaved = async (uri: string) => {
+    await editAnswerAudio(runId, day, slot, uri);
+    onCancel();
+    onChanged();
+  };
+
+  return (
+    <View style={styles.editArea}>
+      {!isProtected ? (
+        <ModeToggle inputMode={inputMode} onChange={setInputMode} />
+      ) : null}
+
+      {showTextInput ? (
+        <TextInput
+          style={[styles.input, { borderColor: theme.line, color: theme.ink }]}
+          multiline
+          value={text}
+          onChangeText={setText}
+          placeholder="Write it here."
+          placeholderTextColor={theme.muted}
+        />
+      ) : answer?.audioUri ? (
+        <AudioPlayer uri={answer.audioUri} onDelete={async () => { await clearAudioAnswer(runId, day, slot); onChanged(); }} />
+      ) : (
+        <AudioRecorder ref={recorderRef} runId={runId} unit={day} slot={slot} onSaved={handleVoiceSaved} />
+      )}
+
+      <View style={styles.editActions}>
+        <Pressable onPress={onCancel} hitSlop={HIT_SLOP} style={styles.editLink}>
+          <ThemedText variant="button" color={theme.muted}>
+            Cancel
+          </ThemedText>
+        </Pressable>
+        {showTextInput ? (
+          <Pressable onPress={handleSaveText} hitSlop={HIT_SLOP} style={styles.editLink}>
+            <ThemedText variant="button" color={theme.accent}>
+              Save
+            </ThemedText>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function RedoForm({
+  runId,
+  day,
+  slot,
+  onCancel,
+  onSaved,
+}: {
+  runId: string;
+  day: number;
+  slot: SessionSlot;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const theme = useTheme();
+  const isProtected = isRecordingProtected(day);
+  const [inputMode, setInputMode] = useState<InputMode>("text");
+  const [text, setText] = useState("");
+  const recorderRef = useRef<AudioRecorderHandle>(null);
+
+  const showTextInput = inputMode === "text" || isProtected;
+
+  const handleSave = async () => {
+    await addRedoAttempt(runId, day, slot, { text: text.trim() || undefined });
+    onSaved();
+  };
+
+  const handleVoiceSaved = async (uri: string) => {
+    await addRedoAttempt(runId, day, slot, { audioUri: uri });
+    onSaved();
+  };
+
+  return (
+    <View style={[styles.editArea, styles.redoForm, { borderColor: theme.line }]}>
+      <ThemedText variant="meta">Answer this again</ThemedText>
+
+      {!isProtected ? <ModeToggle inputMode={inputMode} onChange={setInputMode} /> : null}
+
+      {showTextInput ? (
+        <TextInput
+          style={[styles.input, { borderColor: theme.line, color: theme.ink }]}
+          multiline
+          value={text}
+          onChangeText={setText}
+          placeholder="Write it here."
+          placeholderTextColor={theme.muted}
+        />
+      ) : (
+        <AudioRecorder ref={recorderRef} runId={runId} unit={day} slot={`${slot}-redo`} onSaved={handleVoiceSaved} />
+      )}
+
+      <View style={styles.editActions}>
+        <Pressable onPress={onCancel} hitSlop={HIT_SLOP} style={styles.editLink}>
+          <ThemedText variant="button" color={theme.muted}>
+            Cancel
+          </ThemedText>
+        </Pressable>
+        {showTextInput ? (
+          <Pressable onPress={handleSave} hitSlop={HIT_SLOP} style={styles.editLink}>
+            <ThemedText variant="button" color={theme.accent}>
+              Save
+            </ThemedText>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function ModeToggle({ inputMode, onChange }: { inputMode: InputMode; onChange: (mode: InputMode) => void }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.modeToggle, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+      <Pressable
+        style={[styles.modeButton, inputMode === "text" ? { backgroundColor: theme.line } : null]}
+        onPress={() => onChange("text")}
+      >
+        <ThemedText variant="button" color={inputMode === "text" ? theme.ink : theme.muted}>
+          Text
+        </ThemedText>
+      </Pressable>
+      <Pressable
+        style={[styles.modeButton, inputMode === "voice" ? { backgroundColor: theme.line } : null]}
+        onPress={() => onChange("voice")}
+      >
+        <ThemedText variant="button" color={inputMode === "voice" ? theme.ink : theme.muted}>
+          Voice
+        </ThemedText>
+      </Pressable>
     </View>
   );
 }
@@ -148,5 +530,59 @@ const styles = StyleSheet.create({
   },
   session: {
     gap: space.sm,
+  },
+  slotAttempts: {
+    gap: space.md,
+  },
+  attemptCard: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    padding: space.md,
+    gap: space.sm,
+  },
+  attemptActions: {
+    flexDirection: "row",
+    gap: space.lg,
+  },
+  editLink: {
+    minHeight: 44,
+    justifyContent: "center",
+    alignSelf: "flex-start",
+  },
+  editArea: {
+    gap: space.sm,
+  },
+  redoForm: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    padding: space.md,
+  },
+  editActions: {
+    flexDirection: "row",
+    gap: space.lg,
+  },
+  modeToggle: {
+    flexDirection: "row",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    overflow: "hidden",
+    padding: space.xs / 2,
+    alignSelf: "flex-start",
+  },
+  modeButton: {
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: space.sm,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.sm,
+  },
+  input: {
+    minHeight: 100,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    padding: space.md,
+    fontSize: 16,
+    textAlignVertical: "top",
   },
 });

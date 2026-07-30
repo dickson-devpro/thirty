@@ -76,6 +76,12 @@ export const type = {
     fontSize: 22,
     lineHeight: 31,
   },
+  /** The Read step's verse. Serif, but not the hero — the question is. */
+  scripture: {
+    fontFamily: "Newsreader_400Regular",
+    fontSize: 19,
+    lineHeight: 28,
+  },
   title: {
     fontFamily: "Newsreader_500Medium",
     fontSize: 22,

@@ -6,6 +6,8 @@ import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import 'react-native-reanimated';
 
 import { useLiveTheme } from '@/hooks/use-live-theme';
@@ -61,14 +63,23 @@ export default function RootLayout() {
   };
 
   return (
-    <ThemeProvider value={navigationTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="day/[day]" options={{ presentation: 'modal', title: 'Day' }} />
-        <Stack.Screen name="prayer-add" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="prayer-walk" options={{ presentation: 'fullScreenModal' }} />
-      </Stack>
-      <StatusBar style={isEvening ? 'light' : 'dark'} />
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider value={navigationTheme}>
+          <Stack>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="day/[day]" options={{ presentation: 'modal', title: 'Day' }} />
+            <Stack.Screen name="prayer-add" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="prayer-walk" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen
+              name="session"
+              options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }}
+            />
+            <Stack.Screen name="delete-everything" options={{ presentation: 'modal' }} />
+          </Stack>
+          <StatusBar style={isEvening ? 'light' : 'dark'} />
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

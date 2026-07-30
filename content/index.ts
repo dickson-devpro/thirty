@@ -30,7 +30,7 @@ export interface Prompt {
   silenceSeconds?: number;
 }
 
-/** A named stretch of the challenge, e.g. "Honesty & Confession". */
+/** A named stretch of the challenge, e.g. "The hard things". */
 export interface Block {
   id: string;
   title: string;
@@ -51,8 +51,10 @@ export interface ContentDay {
   level: ScaffoldLevel;
   /** The teaching. One or two sentences. Never a sermon. */
   idea: string;
-  /** Reference only — never verse text. See the licensing note in the spec. */
+  /** Reference only. Always paired with scriptureText — never shown alone. */
   scriptureRef: string;
+  /** Static WEB (public domain) text for scriptureRef. Never fetched at runtime. */
+  scriptureText: string;
   morning: Prompt;
   evening: Prompt;
   /** One line to carry through the day. Feeds the widget later. */
@@ -74,22 +76,22 @@ export interface Series {
 
 export const blocks: Block[] = [
   {
-    id: "showing-up",
-    title: "Showing Up",
-    subtitle: "Prayer is speech. You already know how to talk.",
+    id: "starting",
+    title: "Starting",
+    subtitle: "No password, no formula. Begin.",
     firstDay: 1,
     lastDay: 6,
   },
   {
-    id: "gratitude",
-    title: "Gratitude & Praise",
-    subtitle: "The easiest door in — and the one that changes how prayer feels.",
+    id: "talking",
+    title: "Talking",
+    subtitle: "You don't need a topic. You need a habit.",
     firstDay: 7,
     lastDay: 12,
   },
   {
-    id: "honesty",
-    title: "Honesty & Confession",
+    id: "hard-things",
+    title: "The hard things",
     subtitle: "Bring the parts you've been editing out.",
     firstDay: 13,
     lastDay: 18,
@@ -103,7 +105,7 @@ export const blocks: Block[] = [
   },
   {
     id: "outward",
-    title: "Others, Silence & Your Own Rhythm",
+    title: "Out loud and onward",
     subtitle: "It stops being about you, then the scaffolding comes off.",
     firstDay: 25,
     lastDay: 30,

@@ -18,7 +18,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { SessionSlot } from "../content";
-import { advanceIfCurrent, DEFAULT_RUN_ID } from "./runs";
+import { DEFAULT_RUN_ID } from "./runs";
 
 const ANSWERS_KEY = "thirty:answers";
 const PROGRESS_KEY = "thirty:progress";
@@ -285,12 +285,10 @@ export async function recalculateStreak(): Promise<Progress> {
 
 /**
  * Save part of an answer for a run/unit/slot (text and/or audio) and
- * mark that session complete — there is no separate "complete" step. If
- * `unit` is a challenge day number and this was the last of the two
- * sessions for that day, and it's still the run's current day, the run
- * advances (see lib/runs.ts). Evergreen units (strings) never advance a
- * run. Returns the freshly recalculated streak so callers don't need a
- * second read.
+ * mark that session complete — there is no separate "complete" step.
+ * currentDay never advances as a side effect of this; see
+ * lib/day-advance.ts for the daily hold/advance check. Returns the
+ * freshly recalculated streak so callers don't need a second read.
  */
 async function saveSessionAnswer(
   runId: string,
@@ -302,14 +300,6 @@ async function saveSessionAnswer(
   const key = answerKey(runId, unit, slot);
   answers[key] = { ...answers[key], ...patch, savedAt: new Date().toISOString() };
   await writeAnswers(answers);
-
-  if (typeof unit === "number") {
-    const otherSlot: SessionSlot = slot === "morning" ? "evening" : "morning";
-    const bothDone = Boolean(answers[answerKey(runId, unit, otherSlot)]);
-    if (bothDone) {
-      await advanceIfCurrent(runId, unit);
-    }
-  }
 
   return recalculateStreak();
 }
@@ -333,6 +323,19 @@ export async function saveVoiceAnswer(
 }
 
 /**
+ * Marks a session complete with nothing written or recorded. An empty
+ * answer is a legitimate completed session — it still counts toward the
+ * streak and toward the day's hold/advance check like any other save.
+ */
+export async function markSessionDone(
+  runId: string,
+  unit: number | string,
+  slot: SessionSlot
+): Promise<Progress> {
+  return saveSessionAnswer(runId, unit, slot, {});
+}
+
+/**
  * Remove the recording from a saved answer (the file itself is deleted
  * separately, by the caller, via lib/recordings.ts). The record itself
  * is kept — even if that leaves it with neither text nor audio — so a
@@ -351,5 +354,56 @@ export async function clearAudioAnswer(
 
   const { audioUri: _audioUri, ...rest } = existing;
   answers[key] = rest;
+  await writeAnswers(answers);
+}
+
+/** Remove the written text from a saved answer. Same keep-the-record rule as clearAudioAnswer. */
+export async function clearTextAnswer(
+  runId: string,
+  unit: number | string,
+  slot: SessionSlot
+): Promise<void> {
+  const answers = await readAnswers();
+  const key = answerKey(runId, unit, slot);
+  const existing = answers[key];
+  if (!existing?.text) return;
+
+  const { text: _text, ...rest } = existing;
+  answers[key] = rest;
+  await writeAnswers(answers);
+}
+
+/**
+ * Recap editing — changes an already-saved answer's content without
+ * touching `savedAt`. Unlike saveTextAnswer/saveVoiceAnswer (which stamp
+ * the moment a session was actually completed, for streak purposes),
+ * these are for correcting history from the Recap screen: editing a past
+ * day's answer must not make that day look freshly active today. A
+ * no-op if the session was never completed — editing isn't how a new
+ * session gets started.
+ */
+export async function editAnswerText(
+  runId: string,
+  unit: number | string,
+  slot: SessionSlot,
+  text: string
+): Promise<void> {
+  const answers = await readAnswers();
+  const key = answerKey(runId, unit, slot);
+  if (!answers[key]) return;
+  answers[key] = { ...answers[key], text };
+  await writeAnswers(answers);
+}
+
+export async function editAnswerAudio(
+  runId: string,
+  unit: number | string,
+  slot: SessionSlot,
+  audioUri: string
+): Promise<void> {
+  const answers = await readAnswers();
+  const key = answerKey(runId, unit, slot);
+  if (!answers[key]) return;
+  answers[key] = { ...answers[key], audioUri };
   await writeAnswers(answers);
 }
