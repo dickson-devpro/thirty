@@ -7,6 +7,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
+import { maybeAdvanceDay } from "@/lib/day-advance";
+import { needsPaywall } from "@/lib/gating";
 import {
   daysOpenFor,
   deletePrayer,
@@ -34,7 +36,12 @@ export default function PrayersScreen() {
   const load = useCallback(async () => {
     setOpen(await getOpenPrayers());
     setTestimony(await getTestimony());
-  }, []);
+
+    const run = await maybeAdvanceDay();
+    if (await needsPaywall(run.currentDay)) {
+      router.push("/paywall");
+    }
+  }, [router]);
 
   useFocusEffect(
     useCallback(() => {

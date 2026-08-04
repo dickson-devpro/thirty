@@ -8,9 +8,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
 import { blocks, TOTAL_DAYS } from "@/content";
+import { HARD_PARTS } from "@/content/onboarding";
 import { maybeAdvanceDay } from "@/lib/day-advance";
+import { needsPaywall } from "@/lib/gating";
 import { DayStatus, getDayAnswers, getDayStatus } from "@/lib/progress";
 import { getRedoCountsByDay } from "@/lib/redo";
+import { getSettings } from "@/lib/settings";
 import { HIT_SLOP, MIN_TAP, radius, space, useTheme } from "@/theme/tokens";
 
 export default function RoadmapScreen() {
@@ -21,12 +24,16 @@ export default function RoadmapScreen() {
 
   const [currentDay, setCurrentDay] = useState<number | null>(null);
   const [attemptCounts, setAttemptCounts] = useState<Record<number, number>>({});
+  const [flagDay, setFlagDay] = useState<number | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       (async () => {
         const run = await maybeAdvanceDay();
         setCurrentDay(run.currentDay);
+        if (await needsPaywall(run.currentDay)) {
+          router.push("/paywall");
+        }
 
         const redoCounts = await getRedoCountsByDay(run.id);
         const lastDay = Math.min(run.currentDay, TOTAL_DAYS);
@@ -37,6 +44,10 @@ export default function RoadmapScreen() {
           if (total > 1) counts[day] = total;
         }
         setAttemptCounts(counts);
+
+        const settings = await getSettings();
+        const hardPart = HARD_PARTS.find((h) => h.id === settings.hardParts[0]);
+        setFlagDay(hardPart?.flagDay ?? null);
       })();
     }, [])
   );
@@ -92,6 +103,12 @@ export default function RoadmapScreen() {
                     <ThemedText variant="bodySmall" color={theme.muted}>
                       {block.subtitle}
                     </ThemedText>
+
+                    {flagDay !== null && flagDay >= block.firstDay && flagDay <= block.lastDay ? (
+                      <ThemedText variant="bodySmall" color={theme.accent}>
+                        Day {flagDay} — this one&rsquo;s for you
+                      </ThemedText>
+                    ) : null}
 
                     <View style={styles.row}>
                       {Array.from(

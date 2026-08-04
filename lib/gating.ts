@@ -5,6 +5,8 @@
  * are evaluated lazily whenever a screen loads.
  */
 
+import { isSubscribed } from "./purchases";
+
 function timeToday(time: string): Date {
   const [hour, minute] = time.split(":").map(Number);
   const date = new Date();
@@ -35,4 +37,10 @@ export function formatTime12h(time: string): string {
   const period = hour >= 12 ? "pm" : "am";
   const hour12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${hour12}:${String(minute).padStart(2, "0")}${period}`;
+}
+
+/** Day 1 is free for everyone. Day 2 onward needs the "pro" entitlement. */
+export async function needsPaywall(currentDay: number): Promise<boolean> {
+  if (currentDay <= 1) return false;
+  return !(await isSubscribed());
 }

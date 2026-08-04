@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { useFocusEffect, useRouter } from "expo-router";
 import Constants from "expo-constants";
+import * as Linking from "expo-linking";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import {
   Alert,
@@ -26,7 +27,10 @@ import {
   requestNotificationPermission,
   rescheduleAll,
 } from "@/lib/notifications";
+import { useOnboarding } from "@/hooks/use-onboarding";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/links";
 import { deleteAllData } from "@/lib/privacy";
+import { restore } from "@/lib/purchases";
 import { deleteRecordingsOlderThan90Days, getStorageStats } from "@/lib/recordings";
 import { Run, startNewRun } from "@/lib/runs";
 import { getSettings, saveSettings, Settings } from "@/lib/settings";
@@ -56,6 +60,7 @@ export default function SettingsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const tabBarHeight = useBottomTabBarHeight();
+  const { resetOnboarding } = useOnboarding();
 
   const [settings, setSettings] = useState<Settings | null>(null);
   const [activeRun, setActiveRun] = useState<Run | null>(null);
@@ -64,6 +69,7 @@ export default function SettingsScreen() {
   const [storage, setStorage] = useState({ count: 0, totalBytes: 0 });
   const [cleaning, setCleaning] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
 
   const devTapCount = useRef(0);
   const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -136,6 +142,18 @@ export default function SettingsScreen() {
     }
   };
 
+  const handleRestore = async () => {
+    setRestoring(true);
+    const result = await restore();
+    setRestoring(false);
+
+    if (result.status === "success") {
+      Alert.alert("Restored", "Your subscription is active on this device.");
+    } else if (result.status === "error") {
+      Alert.alert("Restore purchases", result.message);
+    }
+  };
+
   const handleCleanOldRecordings = async () => {
     setCleaning(true);
     try {
@@ -169,6 +187,13 @@ export default function SettingsScreen() {
         },
       ]);
     }
+  };
+
+  const handleVersionLongPress = () => {
+    Alert.alert("[dev] Replay onboarding?", "Sends you back through onboarding next launch. Dev use only.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Reset", style: "destructive", onPress: resetOnboarding },
+    ]);
   };
 
   if (!settings) {
@@ -290,6 +315,24 @@ export default function SettingsScreen() {
                 Everything is stored on this phone only. If you delete the app or lose the phone,
                 it&rsquo;s gone. Export a copy to keep it.
               </ThemedText>
+              <Pressable onPress={() => Linking.openURL(TERMS_URL)} style={styles.linkRow} hitSlop={HIT_SLOP}>
+                <ThemedText variant="button" color={theme.accent}>
+                  Terms
+                </ThemedText>
+              </Pressable>
+              <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} style={styles.linkRow} hitSlop={HIT_SLOP}>
+                <ThemedText variant="button" color={theme.accent}>
+                  Privacy
+                </ThemedText>
+              </Pressable>
+            </View>
+
+            <View style={styles.section}>
+              <Pressable onPress={handleRestore} style={styles.linkRow} hitSlop={HIT_SLOP} disabled={restoring}>
+                <ThemedText variant="button" color={theme.accent}>
+                  {restoring ? "Restoring…" : "Restore purchases"}
+                </ThemedText>
+              </Pressable>
             </View>
 
             <View style={styles.section}>
@@ -300,7 +343,7 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
 
-            <Pressable onPress={handleVersionTap} hitSlop={HIT_SLOP}>
+            <Pressable onPress={handleVersionTap} onLongPress={handleVersionLongPress} hitSlop={HIT_SLOP}>
               <ThemedText variant="bodySmall" color={theme.muted} style={styles.version}>
                 Version {Constants.expoConfig?.version ?? "1.0.0"}
               </ThemedText>

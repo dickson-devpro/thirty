@@ -11,7 +11,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import 'react-native-reanimated';
 
 import { useLiveTheme } from '@/hooks/use-live-theme';
+import { OnboardingProvider, useOnboarding } from '@/hooks/use-onboarding';
 import { rescheduleAll } from '@/lib/notifications';
+import { configurePurchases } from '@/lib/purchases';
 import { palette } from '@/theme/tokens';
 
 export const unstable_settings = {
@@ -31,18 +33,43 @@ Notifications.setNotificationHandler({
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Newsreader_400Regular, Newsreader_500Medium });
+
+  useEffect(() => {
+    configurePurchases();
+  }, []);
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <OnboardingProvider>
+          <RootNavigator fontsLoaded={fontsLoaded} />
+        </OnboardingProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+/**
+ * Split out from RootLayout so it can read useOnboarding() — the provider
+ * has to be above it. Stays on the splash screen (renders null) until
+ * both fonts and settings are ready, so the very first frame the user
+ * ever sees already shows the right route: no flash of Today before a
+ * redirect to onboarding, or vice versa.
+ */
+function RootNavigator({ fontsLoaded }: { fontsLoaded: boolean }) {
   const theme = useLiveTheme();
   const isEvening = theme === palette.evening;
+  const { ready, needsOnboarding } = useOnboarding();
 
   useEffect(() => {
     rescheduleAll();
   }, []);
 
   useEffect(() => {
-    if (fontsLoaded) SplashScreen.hideAsync();
-  }, [fontsLoaded]);
+    if (fontsLoaded && ready) SplashScreen.hideAsync();
+  }, [fontsLoaded, ready]);
 
-  if (!fontsLoaded) return null;
+  if (!fontsLoaded || !ready) return null;
 
   const navigationTheme = {
     dark: isEvening,
@@ -63,23 +90,29 @@ export default function RootLayout() {
   };
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <ThemeProvider value={navigationTheme}>
-          <Stack>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="day/[day]" options={{ presentation: 'modal', title: 'Day' }} />
-            <Stack.Screen name="prayer-add" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="prayer-walk" options={{ presentation: 'fullScreenModal' }} />
-            <Stack.Screen
-              name="session"
-              options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }}
-            />
-            <Stack.Screen name="delete-everything" options={{ presentation: 'modal' }} />
-          </Stack>
-          <StatusBar style={isEvening ? 'light' : 'dark'} />
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <ThemeProvider value={navigationTheme}>
+      <Stack>
+        <Stack.Protected guard={!needsOnboarding}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="day/[day]" options={{ presentation: 'modal', title: 'Day' }} />
+          <Stack.Screen name="prayer-add" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="prayer-walk" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="first-request" options={{ presentation: 'modal' }} />
+          <Stack.Screen
+            name="session"
+            options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }}
+          />
+          <Stack.Screen name="delete-everything" options={{ presentation: 'modal' }} />
+          <Stack.Screen
+            name="paywall"
+            options={{ presentation: 'modal', headerShown: false, gestureEnabled: false }}
+          />
+        </Stack.Protected>
+        <Stack.Protected guard={needsOnboarding}>
+          <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
+        </Stack.Protected>
+      </Stack>
+      <StatusBar style={isEvening ? 'light' : 'dark'} />
+    </ThemeProvider>
   );
 }

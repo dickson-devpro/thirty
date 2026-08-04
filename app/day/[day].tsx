@@ -9,11 +9,12 @@ import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
 import { getBlockForDay, getDay, SessionSlot, TOTAL_DAYS } from "@/content";
 import { maybeAdvanceDay } from "@/lib/day-advance";
+import { formatTime12h, isEveningUnlocked } from "@/lib/gating";
 import { Answer, clearAudioAnswer, clearTextAnswer, editAnswerAudio, editAnswerText, getDayAnswers } from "@/lib/progress";
 import { deleteRecordingFile, isRecordingProtected } from "@/lib/recordings";
 import { addRedoAttempt, clearRedoAttemptAudio, clearRedoAttemptText, getRedoAttempts, RedoAttempt } from "@/lib/redo";
 import { getRuns, Run } from "@/lib/runs";
-import { InputMode } from "@/lib/settings";
+import { getSettings, InputMode } from "@/lib/settings";
 import { HIT_SLOP, radius, space, useTheme } from "@/theme/tokens";
 
 type DayAnswers = Record<SessionSlot, Answer | undefined>;
@@ -59,11 +60,14 @@ export default function DayDetailScreen() {
   const [redosByRun, setRedosByRun] = useState<Record<string, DayRedos>>({});
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [redoing, setRedoing] = useState<EditTarget | null>(null);
+  const [eveningLocked, setEveningLocked] = useState(false);
+  const [eveningTime, setEveningTime] = useState("21:30");
 
   const load = useCallback(async () => {
-    const [allRuns, active] = await Promise.all([getRuns(), maybeAdvanceDay()]);
+    const [allRuns, active, settings] = await Promise.all([getRuns(), maybeAdvanceDay(), getSettings()]);
     setRuns(allRuns);
     setActiveRun(active);
+    setEveningTime(settings.eveningTime);
 
     const revealAll = active.currentDay > TOTAL_DAYS;
     const runsToShow = revealAll ? allRuns : [active];
@@ -85,6 +89,14 @@ export default function DayDetailScreen() {
 
     setAnswersByRun(Object.fromEntries(answerEntries));
     setRedosByRun(Object.fromEntries(redoEntries));
+
+    // Only the active run's current day can ever be locked — a past day
+    // was already lived through, and a future day isn't reachable here.
+    const isActiveCurrentDay = !revealAll && dayNumber === active.currentDay;
+    const morningAnswer = answerEntries.find(([id]) => id === active.id)?.[1].morning;
+    setEveningLocked(
+      isActiveCurrentDay && !(Boolean(morningAnswer) && isEveningUnlocked(morningAnswer?.savedAt, settings.eveningTime))
+    );
   }, [dayNumber]);
 
   useEffect(() => {
@@ -128,6 +140,8 @@ export default function DayDetailScreen() {
               redos={redosByRun[run.id]}
               editing={editing}
               redoing={redoing}
+              eveningLocked={eveningLocked && run.id === activeRun?.id}
+              eveningTime={eveningTime}
               onStartEdit={(slot) => setEditing({ runId: run.id, slot })}
               onCancelEdit={() => setEditing(null)}
               onStartRedo={(slot) => setRedoing({ runId: run.id, slot })}
@@ -149,6 +163,8 @@ function RunAnswers({
   redos,
   editing,
   redoing,
+  eveningLocked,
+  eveningTime,
   onStartEdit,
   onCancelEdit,
   onStartRedo,
@@ -162,38 +178,54 @@ function RunAnswers({
   redos: DayRedos | undefined;
   editing: EditTarget | null;
   redoing: EditTarget | null;
+  eveningLocked: boolean;
+  eveningTime: string;
   onStartEdit: (slot: SessionSlot) => void;
   onCancelEdit: () => void;
   onStartRedo: (slot: SessionSlot) => void;
   onCancelRedo: () => void;
   onChanged: () => void;
 }) {
+  const theme = useTheme();
   const dayContent = getDay(day)!;
 
   return (
     <View style={styles.runBlock}>
       {label ? <ThemedText variant="meta">{label}</ThemedText> : null}
 
-      {(["morning", "evening"] as const).map((slot) => (
-        <View key={slot} style={styles.session}>
-          <ThemedText variant="meta">{slot.toUpperCase()}</ThemedText>
-          <ThemedText variant="questionSmall">{dayContent[slot].question}</ThemedText>
-          <SlotAttempts
-            runId={runId}
-            day={day}
-            slot={slot}
-            canonical={answers?.[slot]}
-            redoAttempts={redos?.[slot] ?? []}
-            isEditingCanonical={editing?.runId === runId && editing?.slot === slot}
-            isRedoing={redoing?.runId === runId && redoing?.slot === slot}
-            onStartEdit={() => onStartEdit(slot)}
-            onCancelEdit={onCancelEdit}
-            onStartRedo={() => onStartRedo(slot)}
-            onCancelRedo={onCancelRedo}
-            onChanged={onChanged}
-          />
-        </View>
-      ))}
+      {(["morning", "evening"] as const).map((slot) => {
+        if (slot === "evening" && eveningLocked) {
+          return (
+            <View key={slot} style={styles.session}>
+              <ThemedText variant="meta">EVENING</ThemedText>
+              <ThemedText variant="bodySmall" color={theme.muted}>
+                Evening opens at {formatTime12h(eveningTime)}.
+              </ThemedText>
+            </View>
+          );
+        }
+
+        return (
+          <View key={slot} style={styles.session}>
+            <ThemedText variant="meta">{slot.toUpperCase()}</ThemedText>
+            <ThemedText variant="questionSmall">{dayContent[slot].question}</ThemedText>
+            <SlotAttempts
+              runId={runId}
+              day={day}
+              slot={slot}
+              canonical={answers?.[slot]}
+              redoAttempts={redos?.[slot] ?? []}
+              isEditingCanonical={editing?.runId === runId && editing?.slot === slot}
+              isRedoing={redoing?.runId === runId && redoing?.slot === slot}
+              onStartEdit={() => onStartEdit(slot)}
+              onCancelEdit={onCancelEdit}
+              onStartRedo={() => onStartRedo(slot)}
+              onCancelRedo={onCancelRedo}
+              onChanged={onChanged}
+            />
+          </View>
+        );
+      })}
     </View>
   );
 }

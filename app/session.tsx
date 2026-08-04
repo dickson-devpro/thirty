@@ -38,7 +38,7 @@ import {
   todayDateStr,
 } from "@/lib/progress";
 import { isRecordingProtected } from "@/lib/recordings";
-import { Run } from "@/lib/runs";
+import { Run, setFirstRequestPrompted } from "@/lib/runs";
 import { getSettings, InputMode, saveSettings } from "@/lib/settings";
 import { control, HIT_SLOP, radius, space, useTheme } from "@/theme/tokens";
 
@@ -165,9 +165,23 @@ export default function SessionScreen() {
   useFocusEffect(
     useCallback(() => {
       if (step !== "done") return;
-      const timer = setTimeout(() => router.back(), DONE_DISMISS_MS);
+
+      const showFirstRequestPrompt =
+        mode === "challenge" &&
+        requestedSlot === "evening" &&
+        activeRun?.currentDay === 1 &&
+        !activeRun?.firstRequestPrompted;
+
+      const timer = setTimeout(async () => {
+        if (showFirstRequestPrompt && activeRun) {
+          await setFirstRequestPrompted(activeRun.id);
+          router.replace("/first-request");
+        } else {
+          router.back();
+        }
+      }, DONE_DISMISS_MS);
       return () => clearTimeout(timer);
-    }, [step, router])
+    }, [step, router, mode, requestedSlot, activeRun])
   );
 
   const refreshParkedItems = useCallback(async () => {

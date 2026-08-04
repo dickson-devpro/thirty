@@ -25,6 +25,13 @@ export interface Settings {
   myRule?: RuleMovement[];
   /** Which milestone-day export nudge cards (8, 16, 31 — i.e. "just finished 7/15/30") have already been shown, so each shows exactly once. */
   exportPromptsShown: number[];
+  /** False routes to /onboarding instead of the tabs — see app/_layout.tsx. */
+  onboardingComplete: boolean;
+  /** Onboarding screen 2 answer. Segments analytics; doesn't drive content (yet). */
+  startingPoint: string;
+  /** Onboarding screen 3 answer, in selection order. hardParts[0] keys the Recognition
+   * screen's body and flags a day on the Roadmap — see content/onboarding.ts. */
+  hardParts: string[];
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -33,6 +40,9 @@ const DEFAULT_SETTINGS: Settings = {
   notificationsEnabled: false,
   inputMode: "text",
   exportPromptsShown: [],
+  onboardingComplete: false,
+  startingPoint: "",
+  hardParts: [],
 };
 
 export async function getSettings(): Promise<Settings> {

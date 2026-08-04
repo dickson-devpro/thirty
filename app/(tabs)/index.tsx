@@ -9,7 +9,7 @@ import { ThemedText } from "@/components/themed-text";
 import { getBlockForDay, getDay, SessionSlot, TOTAL_DAYS } from "@/content";
 import { maybeAdvanceDay } from "@/lib/day-advance";
 import { buildReadableExport } from "@/lib/export";
-import { formatTime12h, isEveningUnlocked, isPastTimeToday } from "@/lib/gating";
+import { formatTime12h, isEveningUnlocked, isPastTimeToday, needsPaywall } from "@/lib/gating";
 import { rescheduleAll } from "@/lib/notifications";
 import { Answer, daysSinceLastActive, getAnswer, getEveningEntry, recalculateStreak, todayDateStr } from "@/lib/progress";
 import { DEFAULT_RUN_ID, getRuns, Run, setFirstDayResolved } from "@/lib/runs";
@@ -57,6 +57,9 @@ export default function TodayScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     const run = await maybeAdvanceDay();
+    if (await needsPaywall(run.currentDay)) {
+      router.push("/paywall");
+    }
     const allRuns = await getRuns();
     setActiveRun(run);
     setRuns(allRuns);
@@ -193,7 +196,6 @@ export default function TodayScreen() {
       : new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
   const targetSlot: SessionSlot = readState === "morning" ? "morning" : "evening";
-  const recapLabel = readState === "morning" ? "Morning recap" : "Evening recap";
   const isChallengeDone = mode === "challenge" && readState === "done";
   const exportMilestone = settings
     ? pendingExportMilestone(activeRun.currentDay, mode === "evergreen", settings.exportPromptsShown)
@@ -284,7 +286,7 @@ export default function TodayScreen() {
                 onPress={openRecap}
               >
                 <ThemedText variant="button" color={theme.ink}>
-                  {recapLabel}
+                  Morning recap
                 </ThemedText>
               </Pressable>
             ) : null}

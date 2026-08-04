@@ -38,6 +38,8 @@ export interface Run {
   firstDayPrompted?: boolean;
   /** True if the user chose to wait for tomorrow morning. */
   firstDayDeferred?: boolean;
+  /** Whether the "something you want God to do?" prompt has been shown after this run's Day 1 evening. */
+  firstRequestPrompted?: boolean;
 }
 
 async function readRuns(): Promise<Run[]> {
@@ -133,6 +135,11 @@ export async function holdOrAdvanceDay(runId: string, hadSession: boolean, dateS
 /** Records that the Day 1 timing gate has been resolved, and which way. */
 export async function setFirstDayResolved(runId: string, deferred: boolean): Promise<Run> {
   return updateRun(runId, { firstDayPrompted: true, firstDayDeferred: deferred });
+}
+
+/** Records that the post-Day-1-evening "something you want God to do?" prompt has been shown. */
+export async function setFirstRequestPrompted(runId: string): Promise<Run> {
+  return updateRun(runId, { firstRequestPrompted: true });
 }
 
 export async function acknowledgeHandover(runId: string): Promise<void> {
