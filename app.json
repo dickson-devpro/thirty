@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "thirty",
-    "slug": "thirty",
+    "name": "Unscripted Prayer",
+    "slug": "Unscripted Prayer",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "thirty",
+    "scheme": "Unscripted Prayer",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -51,7 +51,7 @@
       [
         "expo-av",
         {
-          "microphonePermission": "Thirty uses your microphone to record your prayers. Recordings stay on this device."
+          "microphonePermission": "Unscripted Prayer uses your microphone to record your prayers. Recordings stay on this device."
         }
       ],
       "expo-font"

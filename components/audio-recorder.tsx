@@ -151,7 +151,7 @@ export const AudioRecorder = forwardRef<
       </Pressable>
       <ThemedText variant="bodySmall" color={theme.muted} style={styles.helperText}>
         {permissionDenied
-          ? "Thirty needs microphone access. Enable it in your phone's settings."
+          ? "Unscripted Prayer needs microphone access. Enable it in your phone's settings."
           : "We'll ask to use your mic. Recordings stay on this device."}
       </ThemedText>
     </View>

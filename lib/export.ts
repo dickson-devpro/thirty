@@ -74,7 +74,7 @@ async function formatDay(runId: string, day: number): Promise<string[] | null> {
 
 export async function buildReadableExport(): Promise<string> {
   const runs = await getRuns();
-  const out: string[] = ["THIRTY — Your Journal", `Exported ${formatDateTime(new Date().toISOString())}`, ""];
+  const out: string[] = ["UNSCRIPTED PRAYER — Your Journal", `Exported ${formatDateTime(new Date().toISOString())}`, ""];
 
   for (const [index, run] of runs.entries()) {
     const dayLines: string[] = [];

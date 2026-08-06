@@ -172,7 +172,7 @@ export async function rescheduleAll(): Promise<void> {
   const planned = await buildNotifications();
   for (const item of planned) {
     await Notifications.scheduleNotificationAsync({
-      content: { title: "Thirty", body: item.body },
+      content: { title: "Unscripted Prayer", body: item.body },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date: item.date,

@@ -128,8 +128,6 @@ The copy is part of the product. Match the voice already in `content/days.ts`.
 
 ## Not yet decided
 
-- The real app name (`thirty` is a placeholder — folder name, `app.json`,
-  and bundle identifier all still need it)
 - Paywall pricing implementation
 
 ---
