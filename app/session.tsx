@@ -6,11 +6,14 @@ import {
   ActivityIndicator,
   Alert,
   GestureResponderEvent,
+  InputAccessoryView,
+  Keyboard,
   KeyboardAvoidingView,
   PanResponder,
   PanResponderGestureState,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -43,6 +46,7 @@ import { getSettings, InputMode, saveSettings } from "@/lib/settings";
 import { control, HIT_SLOP, radius, space, useTheme } from "@/theme/tokens";
 
 const NUDGE_WINDOW_SECONDS = 45;
+const ANSWER_ACCESSORY_ID = "session-answer-accessory";
 
 type Step = "pray" | "done";
 type Mode = "challenge" | "evergreen";
@@ -289,9 +293,17 @@ export default function SessionScreen() {
       <ThemedScreen>
         <SafeAreaView style={styles.flex} edges={["top", "bottom"]} {...swipeHandlers}>
           <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-            <View style={styles.prayContainer}>
+            <View style={styles.prayHeader}>
               <BackChevron onPress={handleBack} />
+            </View>
 
+            <ScrollView
+              style={styles.flex}
+              contentContainerStyle={styles.prayScrollContent}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              showsVerticalScrollIndicator={false}
+            >
               <ThemedText variant="question">{prompt?.question}</ThemedText>
               {prompt?.helper ? (
                 <ThemedText variant="bodySmall" color={theme.muted}>
@@ -326,6 +338,7 @@ export default function SessionScreen() {
                   placeholderTextColor={theme.muted}
                   value={answerText}
                   onChangeText={setAnswerText}
+                  inputAccessoryViewID={Platform.OS === "ios" ? ANSWER_ACCESSORY_ID : undefined}
                 />
               ) : audioUri ? (
                 <AudioPlayer uri={audioUri} isProtected={isProtectedRecording} onDelete={handleDeleteAudio} />
@@ -370,16 +383,27 @@ export default function SessionScreen() {
                   </View>
                 ) : null}
               </View>
+            </ScrollView>
 
-              <Pressable
-                style={[styles.button, styles.pinnedButton, { backgroundColor: theme.accent }]}
-                onPress={handlePrayed}
-              >
+            <View style={styles.prayFooter}>
+              <Pressable style={[styles.button, { backgroundColor: theme.accent }]} onPress={handlePrayed}>
                 <ThemedText variant="button" color={theme.accentInk}>
                   I prayed
                 </ThemedText>
               </Pressable>
             </View>
+
+            {Platform.OS === "ios" ? (
+              <InputAccessoryView nativeID={ANSWER_ACCESSORY_ID}>
+                <View style={[styles.accessoryBar, { backgroundColor: theme.surface, borderTopColor: theme.line }]}>
+                  <Pressable onPress={() => Keyboard.dismiss()} hitSlop={HIT_SLOP} style={styles.accessoryButton}>
+                    <ThemedText variant="button" color={theme.accent}>
+                      Done
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              </InputAccessoryView>
+            ) : null}
           </KeyboardAvoidingView>
         </SafeAreaView>
       </ThemedScreen>
@@ -472,10 +496,30 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     marginLeft: -space.sm,
   },
-  prayContainer: {
-    flex: 1,
+  prayHeader: {
+    paddingHorizontal: space.xl,
+    paddingTop: space.xs,
+  },
+  prayScrollContent: {
     padding: space.xl,
+    paddingTop: space.sm,
     gap: space.md,
+  },
+  prayFooter: {
+    paddingHorizontal: space.xl,
+    paddingTop: space.sm,
+    paddingBottom: space.md,
+  },
+  accessoryBar: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  accessoryButton: {
+    minHeight: 44,
+    justifyContent: "center",
   },
   secondaryControls: {
     gap: space.sm,
@@ -546,9 +590,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
-  },
-  pinnedButton: {
-    marginTop: "auto",
   },
   doneContainer: {
     flex: 1,

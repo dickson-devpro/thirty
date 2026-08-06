@@ -77,24 +77,15 @@ export default function PrayersScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <ThemedText variant="title">Prayers</ThemedText>
+            <ThemedText variant="title" color={theme.ink}>
+              Prayers
+            </ThemedText>
             <Pressable onPress={() => router.push("/prayer-add")} hitSlop={HIT_SLOP} style={styles.addLink}>
               <ThemedText variant="button" color={theme.accent}>
                 Add
               </ThemedText>
             </Pressable>
           </View>
-
-          {visibleOpen.length > 0 ? (
-            <Pressable
-              style={[styles.walkButton, { backgroundColor: theme.accent }]}
-              onPress={() => router.push("/prayer-walk")}
-            >
-              <ThemedText variant="button" color={theme.accentInk}>
-                Pray through your list
-              </ThemedText>
-            </Pressable>
-          ) : null}
 
           <View style={styles.section}>
             <ThemedText variant="body" color={theme.muted} style={styles.sectionHeader}>
@@ -135,6 +126,14 @@ export default function PrayersScreen() {
               ))
             )}
           </View>
+
+          {visibleOpen.length > 0 ? (
+            <Pressable onPress={() => router.push("/prayer-walk")} hitSlop={HIT_SLOP} style={styles.walkLink}>
+              <ThemedText variant="button" color={theme.accent}>
+                Pray through your list
+              </ThemedText>
+            </Pressable>
+          ) : null}
 
           {visibleTestimony.length > 0 ? (
             <View style={styles.section}>
@@ -215,11 +214,10 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
   },
-  walkButton: {
-    height: control.buttonHeight,
-    borderRadius: radius.md,
-    alignItems: "center",
+  walkLink: {
+    minHeight: 44,
     justifyContent: "center",
+    alignSelf: "flex-start",
   },
   section: {
     gap: space.sm,
