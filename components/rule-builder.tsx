@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   saveButton: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

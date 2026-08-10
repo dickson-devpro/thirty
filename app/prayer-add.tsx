@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import Feather from "@expo/vector-icons/Feather";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -17,11 +18,14 @@ import { AudioRecorder } from "@/components/audio-recorder";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedScreen } from "@/components/themed-screen";
 import {
-  addPrayer,
   createPrayerId,
   deletePrayer,
   editPrayer,
-  getPrayers,
+  getOpenPrayers,
+  getPrayer,
+  MAX_PINNED,
+  addPrayer as savePrayer,
+  setPinned,
   PRAYER_TAGS,
   PrayerTag,
 } from "@/lib/prayers";
@@ -38,8 +42,13 @@ export default function PrayerAddScreen() {
   const isEditing = Boolean(id);
   const [prayerId] = useState(() => id ?? createPrayerId());
 
-  const [text, setText] = useState(prefill ?? "");
+  const [title, setTitle] = useState(prefill ?? "");
+  const [detail, setDetail] = useState("");
+  const [person, setPerson] = useState("");
+  const [scriptureRef, setScriptureRef] = useState("");
   const [tag, setTag] = useState<PrayerTag>("family");
+  const [pinned, setPinnedState] = useState(false);
+  const [pinCapReached, setPinCapReached] = useState(false);
   const [audioUri, setAudioUri] = useState<string | undefined>();
   const [inputMode, setInputMode] = useState<InputMode>("text");
   const [loading, setLoading] = useState(isEditing);
@@ -48,12 +57,22 @@ export default function PrayerAddScreen() {
     const settings = await getSettings();
     setInputMode(settings.inputMode);
 
-    if (!id) return;
-    const prayers = await getPrayers();
-    const existing = prayers.find((p) => p.id === id);
+    const open = await getOpenPrayers();
+    const pinnedElsewhere = open.filter((p) => p.pinned && p.id !== id).length;
+    setPinCapReached(pinnedElsewhere >= MAX_PINNED);
+
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    const existing = await getPrayer(id);
     if (existing) {
-      setText(existing.text);
+      setTitle(existing.title);
+      setDetail(existing.detail ?? "");
+      setPerson(existing.person ?? "");
+      setScriptureRef(existing.scriptureRef ?? "");
       setTag(existing.tag);
+      setPinnedState(Boolean(existing.pinned));
       setAudioUri(existing.audioUri);
       if (existing.audioUri) setInputMode("voice");
     }
@@ -64,21 +83,48 @@ export default function PrayerAddScreen() {
     load();
   }, [load]);
 
-  const canSave = Boolean(text.trim() || audioUri);
+  const canSave = Boolean(title.trim());
+
+  const handleTogglePin = async () => {
+    if (!pinned && pinCapReached) {
+      Alert.alert(`Only ${MAX_PINNED} at a time`, "Unpin another request first.");
+      return;
+    }
+    setPinnedState((p) => !p);
+  };
 
   const handleSave = async () => {
     if (!canSave) return;
+
     if (id) {
-      await editPrayer(id, { text: text.trim(), tag, audioUri });
+      await editPrayer(id, {
+        title: title.trim(),
+        detail: detail.trim(),
+        person: person.trim(),
+        scriptureRef: scriptureRef.trim(),
+        tag,
+        audioUri,
+      });
+      await setPinned(id, pinned);
     } else {
-      await addPrayer(text.trim(), tag, { id: prayerId, audioUri });
+      const created = await savePrayer(title.trim(), tag, {
+        id: prayerId,
+        detail: detail.trim() || undefined,
+        person: person.trim() || undefined,
+        scriptureRef: scriptureRef.trim() || undefined,
+        audioUri,
+        pinned,
+      });
+      if (pinned && !created.pinned) {
+        Alert.alert(`Only ${MAX_PINNED} at a time`, "Unpin another request first.");
+      }
     }
     router.back();
   };
 
   const handleDelete = () => {
     if (!id) return;
-    Alert.alert("Delete this request?", text, [
+    Alert.alert("Delete this request?", title, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -107,6 +153,42 @@ export default function PrayerAddScreen() {
           >
             {loading ? null : (
               <>
+                <TextInput
+                  style={[styles.titleInput, { borderColor: theme.line, color: theme.ink }]}
+                  autoFocus={!isEditing}
+                  placeholder="What do you want to ask for?"
+                  placeholderTextColor={theme.muted}
+                  value={title}
+                  onChangeText={setTitle}
+                />
+
+                <TextInput
+                  style={[styles.singleLineInput, { borderColor: theme.line, color: theme.ink }]}
+                  placeholder="Who's this for? (optional)"
+                  placeholderTextColor={theme.muted}
+                  value={person}
+                  onChangeText={setPerson}
+                />
+
+                <View style={styles.tags}>
+                  {PRAYER_TAGS.map((t) => (
+                    <Pressable
+                      key={t.id}
+                      style={[
+                        styles.tagChip,
+                        { borderColor: theme.line },
+                        tag === t.id ? { backgroundColor: theme.accent, borderColor: theme.accent } : null,
+                      ]}
+                      onPress={() => setTag(t.id)}
+                      hitSlop={HIT_SLOP}
+                    >
+                      <ThemedText variant="button" color={tag === t.id ? theme.accentInk : theme.ink}>
+                        {t.label}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
+
                 <View style={[styles.modeToggle, { borderColor: theme.line }]}>
                   <Pressable
                     style={[styles.modeButton, inputMode === "text" ? { backgroundColor: theme.accent } : null]}
@@ -138,11 +220,10 @@ export default function PrayerAddScreen() {
                   <TextInput
                     style={[styles.input, { borderColor: theme.line, color: theme.ink }]}
                     multiline
-                    autoFocus={!isEditing}
-                    placeholder="What do you want to ask for?"
+                    placeholder="Add more detail (optional)"
                     placeholderTextColor={theme.muted}
-                    value={text}
-                    onChangeText={setText}
+                    value={detail}
+                    onChangeText={setDetail}
                   />
                 ) : audioUri ? (
                   <AudioPlayer
@@ -161,24 +242,24 @@ export default function PrayerAddScreen() {
                   />
                 )}
 
-                <View style={styles.tags}>
-                  {PRAYER_TAGS.map((t) => (
-                    <Pressable
-                      key={t.id}
-                      style={[
-                        styles.tagChip,
-                        { borderColor: theme.line },
-                        tag === t.id ? { backgroundColor: theme.accent, borderColor: theme.accent } : null,
-                      ]}
-                      onPress={() => setTag(t.id)}
-                      hitSlop={HIT_SLOP}
-                    >
-                      <ThemedText variant="button" color={tag === t.id ? theme.accentInk : theme.ink}>
-                        {t.label}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </View>
+                <TextInput
+                  style={[styles.singleLineInput, { borderColor: theme.line, color: theme.ink }]}
+                  placeholder="Attach a verse (optional) — e.g. Psalm 23:1"
+                  placeholderTextColor={theme.muted}
+                  value={scriptureRef}
+                  onChangeText={setScriptureRef}
+                />
+
+                <Pressable onPress={handleTogglePin} style={styles.pinRow} hitSlop={HIT_SLOP}>
+                  <Feather
+                    name="star"
+                    size={18}
+                    color={pinned ? theme.accent : theme.muted}
+                  />
+                  <ThemedText variant="button" color={pinned ? theme.accent : theme.ink}>
+                    Pin to top
+                  </ThemedText>
+                </Pressable>
 
                 <Pressable
                   style={[
@@ -219,6 +300,21 @@ const styles = StyleSheet.create({
     gap: space.lg,
     paddingBottom: control.buttonHeight + space.xl,
   },
+  titleInput: {
+    minHeight: 44,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  singleLineInput: {
+    minHeight: 44,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    fontSize: 16,
+  },
   input: {
     minHeight: control.inputMinHeight,
     borderWidth: StyleSheet.hairlineWidth,
@@ -253,8 +349,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: space.sm,
   },
+  pinRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    minHeight: 44,
+  },
   button: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

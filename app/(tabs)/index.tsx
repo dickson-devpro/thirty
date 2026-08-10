@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
-import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { DayThirtyHandover } from "@/components/day-thirty-handover";
@@ -226,7 +226,7 @@ export default function TodayScreen() {
     <ThemedScreen>
       <SafeAreaView style={styles.flex} edges={["top", "bottom"]}>
         <View style={styles.content}>
-          <View style={styles.top}>
+          <ScrollView style={styles.flex} contentContainerStyle={styles.top} showsVerticalScrollIndicator={false}>
             <ThemedText variant="meta">{eyebrow}</ThemedText>
             {challengeDay ? <ThemedText variant="title">{challengeDay.title}</ThemedText> : null}
 
@@ -277,7 +277,7 @@ export default function TodayScreen() {
                 </View>
               </View>
             ) : null}
-          </View>
+          </ScrollView>
 
           <View style={styles.buttonCluster}>
             {mode === "challenge" && (readState === "evening" || readState === "evening-locked") ? (
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   button: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

@@ -90,13 +90,13 @@ export async function buildReadableExport(): Promise<string> {
 
   const [open, testimony] = await Promise.all([getOpenPrayers(), getTestimony()]);
   out.push(RULE, "PRAYER LIST", RULE, "", "Open:");
-  out.push(...(open.length === 0 ? ["  Nothing on the list."] : open.map((p) => `  - ${p.text} (added ${formatDateTime(p.createdAt)})`)));
+  out.push(...(open.length === 0 ? ["  Nothing on the list."] : open.map((p) => `  - ${p.title} (added ${formatDateTime(p.createdAt)})`)));
   out.push("", "Testimony:");
   if (testimony.length === 0) {
     out.push("  Nothing here yet.");
   } else {
     for (const p of testimony) {
-      out.push(`  - ${p.text} — ${p.status === "answered" ? "Answered" : "Changed"}${p.resolvedAt ? ` ${formatDateTime(p.resolvedAt)}` : ""}`);
+      out.push(`  - ${p.title} — ${p.status === "answered" ? "Answered" : "Changed"}${p.resolvedAt ? ` ${formatDateTime(p.resolvedAt)}` : ""}`);
       if (p.resolutionNote) out.push(`    ${p.resolutionNote}`);
     }
   }

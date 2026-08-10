@@ -28,6 +28,7 @@ import { ThemedText } from "@/components/themed-text";
 import { ContentDay, getDay, SessionSlot, TOTAL_DAYS } from "@/content";
 import { BankQuestion } from "@/content/evergreen";
 import { maybeAdvanceDay } from "@/lib/day-advance";
+import { clearDraft, getDraft, saveDraft } from "@/lib/drafts";
 import { getTodaysQuestion } from "@/lib/evergreen";
 import { isEveningUnlocked } from "@/lib/gating";
 import { addParkedItem, getParkedItems, ParkedItem } from "@/lib/parked-items";
@@ -138,7 +139,8 @@ export default function SessionScreen() {
       setMode("challenge");
       setChallengeDay(day);
       const existing = await getAnswer(run.id, run.currentDay, requestedSlot);
-      setAnswerText(existing?.text ?? "");
+      const draft = existing ? undefined : await getDraft(run.id, run.currentDay, requestedSlot);
+      setAnswerText(existing?.text ?? draft ?? "");
       setAudioUri(existing?.audioUri);
       setParkedItems(await getParkedItems(run.id, run.currentDay, requestedSlot));
     } else if (requestedSlot === "morning") {
@@ -146,7 +148,8 @@ export default function SessionScreen() {
       const today = todayDateStr();
       setEvergreenQuestion(await getTodaysQuestion("morning"));
       const existing = await getAnswer(run.id, `evergreen:${today}`, "morning");
-      setAnswerText(existing?.text ?? "");
+      const draft = existing ? undefined : await getDraft(run.id, `evergreen:${today}`, "morning");
+      setAnswerText(existing?.text ?? draft ?? "");
       setAudioUri(existing?.audioUri);
       setParkedItems(await getParkedItems(run.id, `evergreen:${today}`, "morning"));
     } else {
@@ -165,6 +168,19 @@ export default function SessionScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!activeRun || step !== "pray" || inputMode !== "text") return;
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+    draftTimerRef.current = setTimeout(() => {
+      saveDraft(activeRun.id, unitFor(activeRun), requestedSlot, answerText.trim());
+    }, 500);
+    return () => {
+      if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+    };
+  }, [answerText, activeRun, step, inputMode, requestedSlot, unitFor]);
 
   useFocusEffect(
     useCallback(() => {
@@ -227,6 +243,7 @@ export default function SessionScreen() {
       } else if (!hasContent) {
         await markSessionDone(activeRun.id, unitFor(activeRun), requestedSlot);
       }
+      await clearDraft(activeRun.id, unitFor(activeRun), requestedSlot);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const progress = await recalculateStreak();
       setStreakDays(progress.streakDays);
@@ -586,7 +603,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
   },
   button: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
     marginRight: space.md,
   },
   button: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

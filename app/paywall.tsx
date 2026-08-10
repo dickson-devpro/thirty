@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
+import Feather from "@expo/vector-icons/Feather";
 import { PACKAGE_TYPE } from "react-native-purchases";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -34,12 +35,6 @@ function planLabel(plan: Plan): string {
   return plan.rcPackage.product.title;
 }
 
-function periodSuffix(plan: Plan): string {
-  if (plan.rcPackage.packageType === PACKAGE_TYPE.ANNUAL) return "/year";
-  if (plan.rcPackage.packageType === PACKAGE_TYPE.MONTHLY) return "/month";
-  return "";
-}
-
 function orderPlans(plans: Plan[]): Plan[] {
   return [...plans].sort((a, b) => {
     if (a.rcPackage.packageType === PACKAGE_TYPE.ANNUAL) return -1;
@@ -47,6 +42,13 @@ function orderPlans(plans: Plan[]): Plan[] {
     return 0;
   });
 }
+
+const VALUE_LINES = [
+  "All 30 days, morning and evening",
+  "Write or speak your prayers",
+  "Prayer list, answered log and journal",
+  "Everything stays on your phone",
+];
 
 export default function PaywallScreen() {
   const theme = useTheme();
@@ -87,7 +89,7 @@ export default function PaywallScreen() {
 
   const selectedPlan = plans.find((p) => p.id === selectedPlanId) ?? null;
 
-  const handleNotNow = () => router.replace("/");
+  const handleNotNow = () => router.push("/why-is-it-paid");
 
   const handlePurchase = async () => {
     if (!selectedPlan || purchasing || restoring) return;
@@ -151,6 +153,12 @@ export default function PaywallScreen() {
                 You&rsquo;ve done one day. There are 29 more — and then it&rsquo;s yours for good.
               </ThemedText>
 
+              <View style={styles.valueLines}>
+                {VALUE_LINES.map((line) => (
+                  <ValueLine key={line} text={line} />
+                ))}
+              </View>
+
               <View style={styles.plans}>
                 {orderPlans(plans).map((plan) => {
                   const isSelected = plan.id === selectedPlanId;
@@ -166,10 +174,19 @@ export default function PaywallScreen() {
                       onPress={() => setSelectedPlanId(plan.id)}
                       hitSlop={HIT_SLOP}
                     >
+                      {isAnnual ? (
+                        <View style={[styles.bestValueTag, { backgroundColor: isSelected ? theme.accentInk : theme.accent }]}>
+                          <ThemedText
+                            variant="meta"
+                            color={isSelected ? theme.accent : theme.accentInk}
+                          >
+                            Best value
+                          </ThemedText>
+                        </View>
+                      ) : null}
                       <View style={styles.planRow}>
                         <ThemedText variant="button" color={isSelected ? theme.accentInk : theme.ink}>
                           {planLabel(plan)}
-                          {isAnnual ? " (default)" : ""}
                         </ThemedText>
                         <ThemedText variant="button" color={isSelected ? theme.accentInk : theme.ink}>
                           {plan.priceString}
@@ -180,7 +197,7 @@ export default function PaywallScreen() {
                           variant="bodySmall"
                           color={isSelected ? theme.accentInk : theme.muted}
                         >
-                          {monthlyEquivalentPriceString(plan)} a month
+                          Works out at {monthlyEquivalentPriceString(plan)} a month
                         </ThemedText>
                       ) : null}
                     </Pressable>
@@ -212,14 +229,17 @@ export default function PaywallScreen() {
 
               {selectedPlan ? (
                 <ThemedText variant="bodySmall" color={theme.muted} style={styles.finePrint}>
-                  {selectedPlan.trialDays > 0
-                    ? `${selectedPlan.trialDays} days free, then ${selectedPlan.priceString}${periodSuffix(selectedPlan)}. `
-                    : ""}
-                  Cancel any time in Settings. We&rsquo;ll remind you the day before it ends.
+                  {selectedPlan.trialDays > 0 ? `${selectedPlan.trialDays} days free. ` : ""}
+                  Cancel any time — we&rsquo;ll remind you the day before it ends.
                 </ThemedText>
               ) : null}
 
               <View style={styles.links}>
+                <Pressable onPress={() => router.push("/why-is-it-paid")} hitSlop={HIT_SLOP}>
+                  <ThemedText variant="bodySmall" color={theme.muted}>
+                    Why is this paid?
+                  </ThemedText>
+                </Pressable>
                 <Pressable onPress={handleRestore} hitSlop={HIT_SLOP} disabled={restoring}>
                   <ThemedText variant="bodySmall" color={theme.muted}>
                     {restoring ? "Restoring…" : "Restore purchases"}
@@ -241,6 +261,16 @@ export default function PaywallScreen() {
         )}
       </SafeAreaView>
     </ThemedScreen>
+  );
+}
+
+function ValueLine({ text }: { text: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.valueLine}>
+      <Feather name="check" size={16} color={theme.accent} />
+      <ThemedText variant="bodySmall">{text}</ThemedText>
+    </View>
   );
 }
 
@@ -274,9 +304,24 @@ const styles = StyleSheet.create({
   top: {
     gap: space.lg,
   },
+  valueLines: {
+    gap: space.sm,
+  },
+  valueLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+  },
   plans: {
     gap: space.md,
     marginTop: space.md,
+  },
+  bestValueTag: {
+    alignSelf: "flex-start",
+    borderRadius: radius.pill,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs / 2,
+    marginBottom: space.xs,
   },
   plan: {
     borderWidth: StyleSheet.hairlineWidth,
@@ -296,7 +341,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   button: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

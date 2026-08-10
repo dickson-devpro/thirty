@@ -7,7 +7,7 @@
 
 import { ReactNode } from "react";
 import Feather from "@expo/vector-icons/Feather";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ThemedScreen } from "@/components/themed-screen";
@@ -54,7 +54,13 @@ export function OnboardingScreen({
           <View style={styles.side} />
         </View>
 
-        <View style={styles.content}>{children}</View>
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
+          {children}
+        </ScrollView>
 
         <View style={styles.footer}>{footer}</View>
       </SafeAreaView>
@@ -92,7 +98,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   content: {
-    flex: 1,
     padding: space.xl,
     gap: space.lg,
   },

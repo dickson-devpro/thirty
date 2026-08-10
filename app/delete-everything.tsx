@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   button: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

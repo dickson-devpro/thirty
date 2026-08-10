@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { useRouter } from "expo-router";
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ThemedScreen } from "@/components/themed-screen";
@@ -30,7 +30,12 @@ export default function FirstRequestScreen() {
     <ThemedScreen>
       <SafeAreaView style={styles.flex} edges={["top", "bottom"]}>
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <View style={styles.content}>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            showsVerticalScrollIndicator={false}
+          >
             <ThemedText variant="question">Is there something you want God to do?</ThemedText>
             <ThemedText variant="body" color={theme.muted}>
               We&rsquo;ll save it, and ask you about it in a month.
@@ -45,11 +50,10 @@ export default function FirstRequestScreen() {
               value={text}
               onChangeText={setText}
             />
+          </ScrollView>
 
-            <Pressable
-              style={[styles.button, styles.pinnedButton, { backgroundColor: theme.accent }]}
-              onPress={handleSave}
-            >
+          <View style={styles.footer}>
+            <Pressable style={[styles.button, { backgroundColor: theme.accent }]} onPress={handleSave}>
               <ThemedText variant="button" color={theme.accentInk}>
                 Save
               </ThemedText>
@@ -71,7 +75,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    flex: 1,
     padding: space.xl,
     gap: space.lg,
   },
@@ -83,14 +86,16 @@ const styles = StyleSheet.create({
     fontSize: 16,
     textAlignVertical: "top",
   },
+  footer: {
+    paddingHorizontal: space.xl,
+    paddingBottom: space.md,
+    gap: space.md,
+  },
   button: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
-  },
-  pinnedButton: {
-    marginTop: "auto",
   },
   skipButton: {
     minHeight: 44,

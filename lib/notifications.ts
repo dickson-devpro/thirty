@@ -16,11 +16,11 @@ const CHANNEL_ID = "reminders";
 
 const EVENING_MESSAGES = [
   "How was today?",
-  "One thing to hand over before sleep.",
-  "Three minutes before bed.",
+  "One thing to hand over before sleep 🌙",
+  "Just three minutes before bed.",
 ];
 
-const EVERGREEN_MORNING_MESSAGE = "This morning's question is ready.";
+const EVERGREEN_MORNING_MESSAGE = "Five minutes before the day starts ☀️";
 
 interface PlannedNotification {
   date: Date;
@@ -103,7 +103,7 @@ async function buildChallengeNotifications(
 
       const body = missedYesterday
         ? `Day ${projectedDay} is still here whenever you are.`
-        : `Day ${projectedDay}. ${content.title}.`;
+        : `Day ${projectedDay}. ${content.title} 🌱`;
 
       planned.push({ date: dateTimeFor(dateStr, morningTime), body });
     }

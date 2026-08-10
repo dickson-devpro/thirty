@@ -44,7 +44,7 @@ export default function RecognitionScreen() {
 
 const styles = StyleSheet.create({
   button: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

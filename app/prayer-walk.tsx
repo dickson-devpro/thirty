@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Stack, useRouter } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
-import { getOpenPrayers, groupOpenByTag, markAsked, PrayerRequest, tagLabel } from "@/lib/prayers";
+import { getOpenPrayers, getPrayWalkOrder, markAsked, PrayerRequest, tagLabel } from "@/lib/prayers";
 import { control, HIT_SLOP, radius, space, useTheme } from "@/theme/tokens";
 
 export default function PrayerWalkScreen() {
@@ -17,8 +17,7 @@ export default function PrayerWalkScreen() {
 
   useEffect(() => {
     getOpenPrayers().then((open) => {
-      const flat = groupOpenByTag(open).flatMap((g) => g.items);
-      setItems(flat);
+      setItems(getPrayWalkOrder(open));
     });
   }, []);
 
@@ -59,10 +58,23 @@ export default function PrayerWalkScreen() {
     <ThemedScreen>
       <Stack.Screen options={{ title: "Pray through your list" }} />
       <SafeAreaView style={styles.flex} edges={["bottom"]}>
-        <View style={styles.content}>
-          <ThemedText variant="meta">{tagLabel(current.tag)}</ThemedText>
-          <ThemedText variant="question">{current.text}</ThemedText>
-        </View>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <ThemedText variant="meta">
+            {tagLabel(current.tag)}
+            {current.person ? ` · ${current.person}` : ""}
+          </ThemedText>
+          <ThemedText variant="question">{current.title}</ThemedText>
+          {current.detail ? (
+            <ThemedText variant="body" color={theme.muted}>
+              {current.detail}
+            </ThemedText>
+          ) : null}
+          {current.scriptureRef ? (
+            <ThemedText variant="bodySmall" color={theme.muted}>
+              {current.scriptureRef}
+            </ThemedText>
+          ) : null}
+        </ScrollView>
 
         <View style={styles.footer}>
           <Pressable style={[styles.button, { backgroundColor: theme.accent }]} onPress={handleNext}>
@@ -87,7 +99,7 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: "center",
     padding: space.xxl,
     gap: space.md,
@@ -96,7 +108,7 @@ const styles = StyleSheet.create({
     padding: space.xl,
   },
   button: {
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

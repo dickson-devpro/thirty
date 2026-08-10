@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
   },
   choiceButton: {
     flex: 1,
-    height: control.buttonHeight,
+    minHeight: control.buttonHeight,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",

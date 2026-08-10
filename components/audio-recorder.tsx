@@ -145,7 +145,7 @@ export const AudioRecorder = forwardRef<
         onPress={handleStart}
         disabled={status === "requesting" || status === "saving"}
       >
-        <ThemedText variant="button" color={theme.accentInk}>
+        <ThemedText variant="button" color={theme.accentInk} maxFontSizeMultiplier={1.3}>
           {status === "saving" ? "Saving…" : "Record"}
         </ThemedText>
       </Pressable>

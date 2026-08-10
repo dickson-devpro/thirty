@@ -1,17 +1,18 @@
 import { Newsreader_400Regular, Newsreader_500Medium } from '@expo-google-fonts/newsreader';
 import { ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import 'react-native-reanimated';
 
 import { useLiveTheme } from '@/hooks/use-live-theme';
 import { OnboardingProvider, useOnboarding } from '@/hooks/use-onboarding';
+import { getResumableSession } from '@/lib/drafts';
 import { rescheduleAll } from '@/lib/notifications';
 import { configurePurchases } from '@/lib/purchases';
 import { palette } from '@/theme/tokens';
@@ -60,6 +61,8 @@ function RootNavigator({ fontsLoaded }: { fontsLoaded: boolean }) {
   const theme = useLiveTheme();
   const isEvening = theme === palette.evening;
   const { ready, needsOnboarding } = useOnboarding();
+  const router = useRouter();
+  const resumeCheckedRef = useRef(false);
 
   useEffect(() => {
     rescheduleAll();
@@ -68,6 +71,15 @@ function RootNavigator({ fontsLoaded }: { fontsLoaded: boolean }) {
   useEffect(() => {
     if (fontsLoaded && ready) SplashScreen.hideAsync();
   }, [fontsLoaded, ready]);
+
+  /** Once per launch: if the app was closed mid-session, resume straight into it instead of Today. */
+  useEffect(() => {
+    if (!fontsLoaded || !ready || needsOnboarding || resumeCheckedRef.current) return;
+    resumeCheckedRef.current = true;
+    getResumableSession().then((resumable) => {
+      if (resumable) router.replace({ pathname: '/session', params: { slot: resumable.slot } });
+    });
+  }, [fontsLoaded, ready, needsOnboarding, router]);
 
   if (!fontsLoaded || !ready) return null;
 
@@ -96,6 +108,7 @@ function RootNavigator({ fontsLoaded }: { fontsLoaded: boolean }) {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="day/[day]" options={{ presentation: 'modal', title: 'Day' }} />
           <Stack.Screen name="prayer-add" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="prayer-detail" options={{ presentation: 'modal' }} />
           <Stack.Screen name="prayer-walk" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="first-request" options={{ presentation: 'modal' }} />
           <Stack.Screen
@@ -107,6 +120,7 @@ function RootNavigator({ fontsLoaded }: { fontsLoaded: boolean }) {
             name="paywall"
             options={{ presentation: 'modal', headerShown: false, gestureEnabled: false }}
           />
+          <Stack.Screen name="why-is-it-paid" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Protected guard={needsOnboarding}>
           <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
