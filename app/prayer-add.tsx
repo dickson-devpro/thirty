@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AudioPlayer } from "@/components/audio-player";
 import { AudioRecorder } from "@/components/audio-recorder";
+import { KeyboardDoneAccessory, keyboardDoneAccessoryId } from "@/components/keyboard-done-accessory";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedScreen } from "@/components/themed-screen";
 import {
@@ -160,6 +161,7 @@ export default function PrayerAddScreen() {
                   placeholderTextColor={theme.muted}
                   value={title}
                   onChangeText={setTitle}
+                  inputAccessoryViewID={keyboardDoneAccessoryId}
                 />
 
                 <TextInput
@@ -168,6 +170,7 @@ export default function PrayerAddScreen() {
                   placeholderTextColor={theme.muted}
                   value={person}
                   onChangeText={setPerson}
+                  inputAccessoryViewID={keyboardDoneAccessoryId}
                 />
 
                 <View style={styles.tags}>
@@ -224,6 +227,7 @@ export default function PrayerAddScreen() {
                     placeholderTextColor={theme.muted}
                     value={detail}
                     onChangeText={setDetail}
+                    inputAccessoryViewID={keyboardDoneAccessoryId}
                   />
                 ) : audioUri ? (
                   <AudioPlayer
@@ -248,6 +252,7 @@ export default function PrayerAddScreen() {
                   placeholderTextColor={theme.muted}
                   value={scriptureRef}
                   onChangeText={setScriptureRef}
+                  inputAccessoryViewID={keyboardDoneAccessoryId}
                 />
 
                 <Pressable onPress={handleTogglePin} style={styles.pinRow} hitSlop={HIT_SLOP}>
@@ -285,6 +290,7 @@ export default function PrayerAddScreen() {
               </>
             )}
           </ScrollView>
+          <KeyboardDoneAccessory />
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedScreen>

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AudioPlayer } from "@/components/audio-player";
 import { AudioRecorder, AudioRecorderHandle } from "@/components/audio-recorder";
+import { KeyboardDoneAccessory, keyboardDoneAccessoryId } from "@/components/keyboard-done-accessory";
 import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
 import { getBlockForDay, getDay, SessionSlot, TOTAL_DAYS } from "@/content";
@@ -125,31 +126,38 @@ export default function DayDetailScreen() {
     <ThemedScreen>
       <Stack.Screen options={{ title: isRedoing ? `Day ${dayNumber} · again` : `Day ${dayNumber}` }} />
       <SafeAreaView style={styles.flex} edges={["bottom"]}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText variant="meta">{eyebrow}</ThemedText>
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+          >
+            <ThemedText variant="meta">{eyebrow}</ThemedText>
 
-          <ThemedText variant="title">{day.title}</ThemedText>
+            <ThemedText variant="title">{day.title}</ThemedText>
 
-          {runsToShow.map((run, index) => (
-            <RunAnswers
-              key={run.id}
-              runId={run.id}
-              label={runsToShow.length > 1 ? `Run ${index + 1}` : undefined}
-              day={day.day}
-              answers={answersByRun[run.id]}
-              redos={redosByRun[run.id]}
-              editing={editing}
-              redoing={redoing}
-              eveningLocked={eveningLocked && run.id === activeRun?.id}
-              eveningTime={eveningTime}
-              onStartEdit={(slot) => setEditing({ runId: run.id, slot })}
-              onCancelEdit={() => setEditing(null)}
-              onStartRedo={(slot) => setRedoing({ runId: run.id, slot })}
-              onCancelRedo={() => setRedoing(null)}
-              onChanged={load}
-            />
-          ))}
-        </ScrollView>
+            {runsToShow.map((run, index) => (
+              <RunAnswers
+                key={run.id}
+                runId={run.id}
+                label={runsToShow.length > 1 ? `Run ${index + 1}` : undefined}
+                day={day.day}
+                answers={answersByRun[run.id]}
+                redos={redosByRun[run.id]}
+                editing={editing}
+                redoing={redoing}
+                eveningLocked={eveningLocked && run.id === activeRun?.id}
+                eveningTime={eveningTime}
+                onStartEdit={(slot) => setEditing({ runId: run.id, slot })}
+                onCancelEdit={() => setEditing(null)}
+                onStartRedo={(slot) => setRedoing({ runId: run.id, slot })}
+                onCancelRedo={() => setRedoing(null)}
+                onChanged={load}
+              />
+            ))}
+          </ScrollView>
+          <KeyboardDoneAccessory />
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedScreen>
   );
@@ -427,6 +435,7 @@ function CanonicalEditForm({
           onChangeText={setText}
           placeholder="Write it here."
           placeholderTextColor={theme.muted}
+          inputAccessoryViewID={keyboardDoneAccessoryId}
         />
       ) : answer?.audioUri ? (
         <AudioPlayer uri={answer.audioUri} onDelete={async () => { await clearAudioAnswer(runId, day, slot); onChanged(); }} />
@@ -497,6 +506,7 @@ function RedoForm({
           onChangeText={setText}
           placeholder="Write it here."
           placeholderTextColor={theme.muted}
+          inputAccessoryViewID={keyboardDoneAccessoryId}
         />
       ) : (
         <AudioRecorder ref={recorderRef} runId={runId} unit={day} slot={`${slot}-redo`} onSaved={handleVoiceSaved} />

@@ -9,6 +9,7 @@ import { useRouter } from "expo-router";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { KeyboardDoneAccessory, keyboardDoneAccessoryId } from "@/components/keyboard-done-accessory";
 import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
 import { addPrayer } from "@/lib/prayers";
@@ -49,8 +50,10 @@ export default function FirstRequestScreen() {
               placeholderTextColor={theme.muted}
               value={text}
               onChangeText={setText}
+              inputAccessoryViewID={keyboardDoneAccessoryId}
             />
           </ScrollView>
+          <KeyboardDoneAccessory />
 
           <View style={styles.footer}>
             <Pressable style={[styles.button, { backgroundColor: theme.accent }]} onPress={handleSave}>

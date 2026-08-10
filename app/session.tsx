@@ -6,8 +6,6 @@ import {
   ActivityIndicator,
   Alert,
   GestureResponderEvent,
-  InputAccessoryView,
-  Keyboard,
   KeyboardAvoidingView,
   PanResponder,
   PanResponderGestureState,
@@ -23,6 +21,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AudioPlayer } from "@/components/audio-player";
 import { AudioRecorder, AudioRecorderHandle, AudioRecorderStatus } from "@/components/audio-recorder";
 import { EveningWalkthrough } from "@/components/evening-walkthrough";
+import { KeyboardDoneAccessory, keyboardDoneAccessoryId } from "@/components/keyboard-done-accessory";
 import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
 import { ContentDay, getDay, SessionSlot, TOTAL_DAYS } from "@/content";
@@ -47,7 +46,6 @@ import { getSettings, InputMode, saveSettings } from "@/lib/settings";
 import { control, HIT_SLOP, radius, space, useTheme } from "@/theme/tokens";
 
 const NUDGE_WINDOW_SECONDS = 45;
-const ANSWER_ACCESSORY_ID = "session-answer-accessory";
 
 type Step = "pray" | "done";
 type Mode = "challenge" | "evergreen";
@@ -355,7 +353,7 @@ export default function SessionScreen() {
                   placeholderTextColor={theme.muted}
                   value={answerText}
                   onChangeText={setAnswerText}
-                  inputAccessoryViewID={Platform.OS === "ios" ? ANSWER_ACCESSORY_ID : undefined}
+                  inputAccessoryViewID={keyboardDoneAccessoryId}
                 />
               ) : audioUri ? (
                 <AudioPlayer uri={audioUri} isProtected={isProtectedRecording} onDelete={handleDeleteAudio} />
@@ -391,6 +389,7 @@ export default function SessionScreen() {
                       onChangeText={setDistractedText}
                       onSubmitEditing={handleAddDistracted}
                       returnKeyType="done"
+                      inputAccessoryViewID={keyboardDoneAccessoryId}
                     />
                     <Pressable onPress={handleAddDistracted} style={styles.parkAddButton} hitSlop={HIT_SLOP}>
                       <ThemedText variant="button" color={theme.accent}>
@@ -410,17 +409,7 @@ export default function SessionScreen() {
               </Pressable>
             </View>
 
-            {Platform.OS === "ios" ? (
-              <InputAccessoryView nativeID={ANSWER_ACCESSORY_ID}>
-                <View style={[styles.accessoryBar, { backgroundColor: theme.surface, borderTopColor: theme.line }]}>
-                  <Pressable onPress={() => Keyboard.dismiss()} hitSlop={HIT_SLOP} style={styles.accessoryButton}>
-                    <ThemedText variant="button" color={theme.accent}>
-                      Done
-                    </ThemedText>
-                  </Pressable>
-                </View>
-              </InputAccessoryView>
-            ) : null}
+            <KeyboardDoneAccessory />
           </KeyboardAvoidingView>
         </SafeAreaView>
       </ThemedScreen>
@@ -526,17 +515,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingTop: space.sm,
     paddingBottom: space.md,
-  },
-  accessoryBar: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  accessoryButton: {
-    minHeight: 44,
-    justifyContent: "center",
   },
   secondaryControls: {
     gap: space.sm,

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Stack, useRouter } from "expo-router";
-import { Pressable, ScrollView, Share, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { KeyboardDoneAccessory, keyboardDoneAccessoryId } from "@/components/keyboard-done-accessory";
 import { ThemedScreen } from "@/components/themed-screen";
 import { ThemedText } from "@/components/themed-text";
 import { buildReadableExport } from "@/lib/export";
@@ -48,7 +49,12 @@ export default function DeleteEverythingScreen() {
     <ThemedScreen>
       <Stack.Screen options={{ title: "Delete everything" }} />
       <SafeAreaView style={styles.flex} edges={["bottom"]}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
           <ThemedText variant="title">This deletes everything</ThemedText>
 
           <View style={styles.list}>
@@ -85,6 +91,7 @@ export default function DeleteEverythingScreen() {
               onChangeText={setConfirmText}
               placeholder={CONFIRM_WORD}
               placeholderTextColor={theme.muted}
+              inputAccessoryViewID={keyboardDoneAccessoryId}
             />
           </View>
 
@@ -98,6 +105,8 @@ export default function DeleteEverythingScreen() {
             </ThemedText>
           </Pressable>
         </ScrollView>
+        <KeyboardDoneAccessory />
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedScreen>
   );

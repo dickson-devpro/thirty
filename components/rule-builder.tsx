@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
+import { KeyboardDoneAccessory, keyboardDoneAccessoryId } from "@/components/keyboard-done-accessory";
 import { ThemedText } from "@/components/themed-text";
 import { RuleMovement } from "@/lib/settings";
 import { control, HIT_SLOP, radius, space, useTheme } from "@/theme/tokens";
@@ -67,6 +68,7 @@ export function RuleBuilder({
             placeholderTextColor={theme.muted}
             value={row.name}
             onChangeText={(text) => updateRow(index, { name: text })}
+            inputAccessoryViewID={keyboardDoneAccessoryId}
           />
           <TextInput
             style={[styles.minutesInput, { borderColor: theme.line, color: theme.ink }]}
@@ -75,6 +77,7 @@ export function RuleBuilder({
             keyboardType="number-pad"
             value={row.minutes}
             onChangeText={(text) => updateRow(index, { minutes: text.replace(/[^0-9]/g, "") })}
+            inputAccessoryViewID={keyboardDoneAccessoryId}
           />
           <Pressable
             onPress={() => removeRow(index)}
@@ -106,6 +109,7 @@ export function RuleBuilder({
           {saveLabel}
         </ThemedText>
       </Pressable>
+      <KeyboardDoneAccessory />
     </View>
   );
 }

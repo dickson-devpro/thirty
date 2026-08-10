@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 
 import { AudioPlayer } from "@/components/audio-player";
 import { AudioRecorder } from "@/components/audio-recorder";
+import { KeyboardDoneAccessory, keyboardDoneAccessoryId } from "@/components/keyboard-done-accessory";
 import { ThemedText } from "@/components/themed-text";
 import { eveningPattern } from "@/content/evergreen";
 import { EveningField, completeEvening, saveEveningField } from "@/lib/progress";
@@ -117,6 +118,7 @@ export function EveningWalkthrough({
                 placeholderTextColor={theme.muted}
                 value={fields[fieldKey].text ?? ""}
                 onChangeText={(text) => updateField(fieldKey, { text })}
+                inputAccessoryViewID={keyboardDoneAccessoryId}
               />
             ) : fields[fieldKey].audioUri ? (
               <AudioPlayer
@@ -179,6 +181,7 @@ export function EveningWalkthrough({
           </ThemedText>
         </Pressable>
       </View>
+      <KeyboardDoneAccessory />
     </KeyboardAvoidingView>
   );
 }
