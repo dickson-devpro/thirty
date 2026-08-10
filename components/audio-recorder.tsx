@@ -28,7 +28,7 @@ export const AudioRecorder = forwardRef<
     slot: string;
     silenceSeconds?: number;
     durationSeconds?: number;
-    onSaved: (uri: string) => void;
+    onSaved: (uri: string) => void | Promise<void>;
     onStatusChange?: (status: AudioRecorderStatus) => void;
   }
 >(function AudioRecorder(
@@ -41,7 +41,13 @@ export const AudioRecorder = forwardRef<
   const [countdown, setCountdown] = useState(silenceSeconds ?? 0);
   const [elapsed, setElapsed] = useState(0);
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const recordingRef = useRef<Audio.Recording | null>(null);
+  // Guards the manual Stop button and an auto-detected interruption from
+  // both trying to finish the same recording at once.
+  const finishingRef = useRef(false);
+  const statusRef = useRef(status);
+  statusRef.current = status;
 
   useEffect(() => {
     onStatusChange?.(status);
@@ -61,19 +67,62 @@ export const AudioRecorder = forwardRef<
     }
     const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, countdown]);
 
-  useEffect(() => {
-    if (status !== "recording") return;
-    const timer = setInterval(() => setElapsed((e) => e + 1), 1000);
-    return () => clearInterval(timer);
-  }, [status]);
+  /**
+   * Shared by the Stop button and by an interruption detected mid-recording
+   * (see handleStatusUpdate below) — either way, whatever was captured
+   * gets saved rather than leaving the recorder stuck. lib/recordings.ts's
+   * stopRecording() already recovers the file even if the native session
+   * was already torn down; this just surfaces that to the user.
+   */
+  const finishRecording = async (opts?: { interrupted?: boolean }): Promise<string | undefined> => {
+    const recording = recordingRef.current;
+    if (!recording || finishingRef.current) return undefined;
+    finishingRef.current = true;
+    recordingRef.current = null;
+
+    setStatus("saving");
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    try {
+      const { uri, recovered } = await stopRecording(recording, runId, unit, slot);
+      setElapsed(0);
+      setErrorMessage(
+        opts?.interrupted || recovered ? "Recording stopped early — we kept what you had so far." : null
+      );
+      setStatus("idle");
+      await onSaved(uri);
+      return uri;
+    } catch {
+      setElapsed(0);
+      setErrorMessage("Something interrupted the recording. Nothing was saved that time.");
+      setStatus("idle");
+      return undefined;
+    } finally {
+      finishingRef.current = false;
+    }
+  };
+
+  /** Keeps the on-screen timer synced to the real native duration, and catches an interruption the moment it happens. */
+  const handleStatusUpdate = (recStatus: Audio.RecordingStatus) => {
+    if (recStatus.durationMillis != null) {
+      setElapsed(Math.floor(recStatus.durationMillis / 1000));
+    }
+    const endedOnItsOwn =
+      recStatus.mediaServicesDidReset || (!recStatus.isRecording && recStatus.isDoneRecording);
+    if (endedOnItsOwn && statusRef.current === "recording") {
+      finishRecording({ interrupted: true });
+    }
+  };
 
   const beginRecording = async () => {
     setStatus("recording");
     setElapsed(0);
+    setErrorMessage(null);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    recordingRef.current = await startRecording();
+    recordingRef.current = await startRecording(handleStatusUpdate);
   };
 
   const handleStart = async () => {
@@ -94,20 +143,7 @@ export const AudioRecorder = forwardRef<
     }
   };
 
-  const handleStop = async (): Promise<string | undefined> => {
-    const recording = recordingRef.current;
-    if (!recording) return undefined;
-    setStatus("saving");
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const uri = await stopRecording(recording, runId, unit, slot);
-    recordingRef.current = null;
-    setElapsed(0);
-    setStatus("idle");
-    onSaved(uri);
-    return uri;
-  };
-
-  useImperativeHandle(ref, () => ({ stop: handleStop }));
+  useImperativeHandle(ref, () => ({ stop: () => finishRecording() }));
 
   if (status === "counting-down") {
     return (
@@ -129,7 +165,7 @@ export const AudioRecorder = forwardRef<
           {formatElapsed(elapsed)}
           {durationSeconds ? ` / ${formatElapsed(durationSeconds)}` : ""}
         </ThemedText>
-        <Pressable style={[styles.stopButton, { backgroundColor: theme.danger }]} onPress={handleStop}>
+        <Pressable style={[styles.stopButton, { backgroundColor: theme.danger }]} onPress={() => finishRecording()}>
           <ThemedText variant="button" color={theme.accentInk}>
             Stop
           </ThemedText>
@@ -152,7 +188,7 @@ export const AudioRecorder = forwardRef<
       <ThemedText variant="bodySmall" color={theme.muted} style={styles.helperText}>
         {permissionDenied
           ? "Unscripted Prayer needs microphone access. Enable it in your phone's settings."
-          : "We'll ask to use your mic. Recordings stay on this device."}
+          : errorMessage ?? "We'll ask to use your mic. Recordings stay on this device."}
       </ThemedText>
     </View>
   );

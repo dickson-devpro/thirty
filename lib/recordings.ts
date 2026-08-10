@@ -50,36 +50,70 @@ export async function getMicPermissionStatus(): Promise<string> {
   return status;
 }
 
-export async function startRecording(): Promise<Audio.Recording> {
+/**
+ * `staysActiveInBackground` keeps the audio session alive if the screen
+ * locks or the app backgrounds mid-recording — paired with
+ * `UIBackgroundModes: ["audio"]` in app.json, which iOS also requires.
+ * Without both, iOS can silently tear the session down, which is what
+ * used to leave Stop unresponsive: the native recorder had already been
+ * unloaded out from under us by the time the user tapped it.
+ */
+export async function startRecording(
+  onStatusUpdate?: (status: Audio.RecordingStatus) => void
+): Promise<Audio.Recording> {
   await Audio.setAudioModeAsync({
     allowsRecordingIOS: true,
     playsInSilentModeIOS: true,
+    staysActiveInBackground: true,
   });
   const { recording } = await Audio.Recording.createAsync(
-    Audio.RecordingOptionsPresets.HIGH_QUALITY
+    Audio.RecordingOptionsPresets.HIGH_QUALITY,
+    onStatusUpdate ?? null
   );
   return recording;
 }
 
-/** Stops the recording and copies it into permanent storage, keyed by run/day/slot. */
+export interface StopRecordingResult {
+  uri: string;
+  /** True if the native session had already ended on its own (an interruption) before Stop was pressed — the file was recovered, not cleanly finalized. */
+  recovered: boolean;
+}
+
+/**
+ * Stops the recording and copies it into permanent storage, keyed by
+ * run/day/slot. Never throws just because the native recorder was
+ * already unloaded by an interruption — `getURI()` still points at
+ * whatever was captured, so that's recovered instead of losing the
+ * recording and leaving the caller stuck.
+ */
 export async function stopRecording(
   recording: Audio.Recording,
   runId: string,
   unit: number | string,
   slot: string
-): Promise<string> {
-  await recording.stopAndUnloadAsync();
-  await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+): Promise<StopRecordingResult> {
+  let recovered = false;
+  try {
+    await recording.stopAndUnloadAsync();
+  } catch {
+    recovered = true;
+  }
+  try {
+    await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+  } catch {
+    // Audio session may already be in a bad state from the same interruption — nothing to do.
+  }
 
   const uri = recording.getURI();
   if (!uri) throw new Error("Recording produced no file");
 
   ensureDir();
   const source = new File(uri);
+  if (!source.exists) throw new Error("Recording file is missing");
   const dest = fileFor(runId, unit, slot);
   if (dest.exists) dest.delete();
   source.copy(dest);
-  return dest.uri;
+  return { uri: dest.uri, recovered };
 }
 
 export function deleteRecordingFile(uri: string): void {

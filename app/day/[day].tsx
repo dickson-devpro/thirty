@@ -405,29 +405,42 @@ function CanonicalEditForm({
   const isProtected = isRecordingProtected(day);
   const [inputMode, setInputMode] = useState<InputMode>(answer?.audioUri && !answer?.text ? "voice" : "text");
   const [text, setText] = useState(answer?.text ?? "");
+  const [audioUri, setAudioUri] = useState(answer?.audioUri);
+  const [reRecording, setReRecording] = useState(false);
   const recorderRef = useRef<AudioRecorderHandle>(null);
 
-  const showTextInput = inputMode === "text" || isProtected;
-
-  const handleSaveText = async () => {
+  // Text and audio are independent: switching the toggle only changes
+  // which one is visible, never what's held. Audio commits the moment
+  // it's recorded or deleted, same as a new session; Save/Cancel here
+  // only concerns the text side and closes the form.
+  const handleSave = async () => {
     await editAnswerText(runId, day, slot, text.trim());
     onCancel();
     onChanged();
   };
 
-  const handleVoiceSaved = async (uri: string) => {
+  // The recorder writes to this same day/slot's file, so a re-record
+  // already overwrites the old one on disk — nothing extra to delete.
+  const handleNewRecording = async (uri: string) => {
     await editAnswerAudio(runId, day, slot, uri);
-    onCancel();
+    setAudioUri(uri);
+    setReRecording(false);
+    onChanged();
+  };
+
+  const handleDeleteAudio = async () => {
+    if (!audioUri) return;
+    deleteRecordingFile(audioUri);
+    await clearAudioAnswer(runId, day, slot);
+    setAudioUri(undefined);
     onChanged();
   };
 
   return (
     <View style={styles.editArea}>
-      {!isProtected ? (
-        <ModeToggle inputMode={inputMode} onChange={setInputMode} />
-      ) : null}
+      <ModeToggle inputMode={inputMode} onChange={setInputMode} />
 
-      {showTextInput ? (
+      {inputMode === "text" ? (
         <TextInput
           style={[styles.input, { borderColor: theme.line, color: theme.ink }]}
           multiline
@@ -437,10 +450,28 @@ function CanonicalEditForm({
           placeholderTextColor={theme.muted}
           inputAccessoryViewID={keyboardDoneAccessoryId}
         />
-      ) : answer?.audioUri ? (
-        <AudioPlayer uri={answer.audioUri} onDelete={async () => { await clearAudioAnswer(runId, day, slot); onChanged(); }} />
+      ) : audioUri && !reRecording ? (
+        <View style={styles.audioEditArea}>
+          <AudioPlayer uri={audioUri} isProtected={isProtected} onDelete={isProtected ? undefined : handleDeleteAudio} />
+          {!isProtected ? (
+            <Pressable onPress={() => setReRecording(true)} hitSlop={HIT_SLOP} style={styles.editLink}>
+              <ThemedText variant="button" color={theme.accent}>
+                Record a new one
+              </ThemedText>
+            </Pressable>
+          ) : null}
+        </View>
       ) : (
-        <AudioRecorder ref={recorderRef} runId={runId} unit={day} slot={slot} onSaved={handleVoiceSaved} />
+        <View style={styles.audioEditArea}>
+          <AudioRecorder ref={recorderRef} runId={runId} unit={day} slot={slot} onSaved={handleNewRecording} />
+          {reRecording ? (
+            <Pressable onPress={() => setReRecording(false)} hitSlop={HIT_SLOP} style={styles.editLink}>
+              <ThemedText variant="button" color={theme.muted}>
+                Keep the original
+              </ThemedText>
+            </Pressable>
+          ) : null}
+        </View>
       )}
 
       <View style={styles.editActions}>
@@ -449,13 +480,11 @@ function CanonicalEditForm({
             Cancel
           </ThemedText>
         </Pressable>
-        {showTextInput ? (
-          <Pressable onPress={handleSaveText} hitSlop={HIT_SLOP} style={styles.editLink}>
-            <ThemedText variant="button" color={theme.accent}>
-              Save
-            </ThemedText>
-          </Pressable>
-        ) : null}
+        <Pressable onPress={handleSave} hitSlop={HIT_SLOP} style={styles.editLink}>
+          <ThemedText variant="button" color={theme.accent}>
+            Save
+          </ThemedText>
+        </Pressable>
       </View>
     </View>
   );
@@ -592,6 +621,9 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
   },
   editArea: {
+    gap: space.sm,
+  },
+  audioEditArea: {
     gap: space.sm,
   },
   redoForm: {

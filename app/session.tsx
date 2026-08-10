@@ -232,13 +232,20 @@ export default function SessionScreen() {
     setAudioUri(undefined);
   };
 
-  const finishSession = async (hasContent: boolean) => {
+  /**
+   * A session can hold text and a recording at once — recording is
+   * already saved the moment it's stopped (see handleVoiceSaved), so this
+   * only ever needs to decide whether there's typed text to save too, and
+   * whether nothing at all was captured.
+   */
+  const finishSession = async (hasText: boolean, hasAudio: boolean) => {
     if (!activeRun || busyRef.current) return;
     busyRef.current = true;
     try {
-      if (inputMode === "text" && hasContent) {
+      if (hasText) {
         await saveTextAnswer(activeRun.id, unitFor(activeRun), requestedSlot, answerText.trim());
-      } else if (!hasContent) {
+      }
+      if (!hasText && !hasAudio) {
         await markSessionDone(activeRun.id, unitFor(activeRun), requestedSlot);
       }
       await clearDraft(activeRun.id, unitFor(activeRun), requestedSlot);
@@ -260,19 +267,21 @@ export default function SessionScreen() {
       if (uri) currentAudioUri = uri;
     }
 
-    const hasContent = inputMode === "text" ? Boolean(answerText.trim()) : Boolean(currentAudioUri);
+    const hasText = Boolean(answerText.trim());
+    const hasAudio = Boolean(currentAudioUri);
+    const hasContent = hasText || hasAudio;
     const elapsedSeconds = (Date.now() - mountedAtRef.current) / 1000;
 
     if (!hasContent && elapsedSeconds < NUDGE_WINDOW_SECONDS && !nudgeShownRef.current) {
       nudgeShownRef.current = true;
       Alert.alert("Did you get a chance to pray?", "No answer needed. Only you know.", [
         { text: "Not yet — give me a minute", style: "cancel" },
-        { text: "Yes, I prayed", onPress: () => finishSession(false) },
+        { text: "Yes, I prayed", onPress: () => finishSession(false, false) },
       ]);
       return;
     }
 
-    await finishSession(hasContent);
+    await finishSession(hasText, hasAudio);
   };
 
   const handleBack = useCallback(() => {
