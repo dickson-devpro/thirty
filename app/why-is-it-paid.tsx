@@ -30,17 +30,16 @@ export default function WhyIsItPaidScreen() {
 
             <ThemedText variant="body">
               There are no ads, and nothing you write is sold, shared or used to train
-              anything — because there&rsquo;s no other way this pays for itself.
+              anything.
             </ThemedText>
 
             <ThemedText variant="body">
-              What you pay covers Apple&rsquo;s fees, the tools it&rsquo;s built with, and the
-              time to keep writing, fixing and adding to it. Paths for grief, waiting, and
-              praying with your kids are next.
+              A subscription is what makes it possible to keep writing, fixing and adding
+              to it. Paths for grief, waiting, and praying with your kids are next.
             </ThemedText>
 
             <ThemedText variant="body">
-              If it&rsquo;s not worth it, don&rsquo;t. Day 1 is free and it stays free.
+              Day 1 is free, and it stays free.
             </ThemedText>
           </View>
 

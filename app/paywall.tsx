@@ -230,7 +230,7 @@ export default function PaywallScreen() {
               {selectedPlan ? (
                 <ThemedText variant="bodySmall" color={theme.muted} style={styles.finePrint}>
                   {selectedPlan.trialDays > 0 ? `${selectedPlan.trialDays} days free. ` : ""}
-                  Cancel any time — we&rsquo;ll remind you the day before it ends.
+                  Cancel any time in Settings.
                 </ThemedText>
               ) : null}
 

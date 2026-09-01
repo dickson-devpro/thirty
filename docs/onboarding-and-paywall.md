@@ -121,7 +121,7 @@ Input · `Skip`. Creates the first PrayerRequest, which powers the answered-pray
 
 `Start 7 days free`
 
-*Cancel any time in Settings. We'll remind you the day before it ends.*
+*Cancel any time in Settings.*
 
 Links: `Restore purchases` · `Terms` · `Privacy`
 
